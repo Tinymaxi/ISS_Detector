@@ -4,7 +4,8 @@
 // Nobody can look at an LED from here, so this works out what each theme puts
 // on the pixels — through the same master brightness and gamma curve as
 // drivers/neopixels.cpp — and holds it to the promises made at the top of
-// src/app/clock_themes.hpp, for every theme, at every instant it samples:
+// src/app/clock_themes.hpp, for every theme, at every instant it samples and
+// with the minute hand at every second of the hour:
 //
 //   the hours and the minutes are different colours, segment for segment;
 //   every lit segment is bright enough to see;
@@ -74,23 +75,23 @@ int g_failures = 0;
 
 void fail(int theme, uint32_t now_ms, const char *what) {
     // One line per kind of failure per theme is enough to act on.
-    static char seen[64][96];
+    static char seen[256][96];
     static int  seen_count = 0;
     char        key[96];
     snprintf(key, sizeof(key), "%d:%s", theme, what);
     for (int i = 0; i < seen_count; i++) {
         if (!strcmp(seen[i], key)) return;
     }
-    if (seen_count < 64) strcpy(seen[seen_count++], key);
+    if (seen_count < 256) strcpy(seen[seen_count++], key);
     g_failures++;
     printf("  FAIL  %-11s at %10lu ms: %s\n", app::clock_theme_name(theme),
            static_cast<unsigned long>(now_ms), what);
 }
 
-void check(int theme, uint32_t now_ms) {
+void check(int theme, uint32_t now_ms, float minute_hand) {
     static ClockLook look, again;
-    app::clock_theme_look(theme, now_ms, look);
-    app::clock_theme_look(theme, now_ms, again);
+    app::clock_theme_look(theme, now_ms, minute_hand, look);
+    app::clock_theme_look(theme, now_ms, minute_hand, again);
     if (memcmp(&look, &again, sizeof(look)) != 0) fail(theme, now_ms, "not the same twice");
 
     // --- the digits -------------------------------------------------------------
@@ -194,7 +195,7 @@ bool name_fits(const char *name) {
 
 void describe(int theme) {
     static ClockLook look;
-    app::clock_theme_look(theme, 0, look);
+    app::clock_theme_look(theme, 0, 0.0f, look);
     const Led h = lit(look.digit[0][0], kDigitMaster), m = lit(look.digit[2][0], kDigitMaster);
     const Led tick = lit(look.tick, kRingMaster), top = lit(look.top, kRingMaster);
     printf("  %2d  %-11s %s  hours %3d %3d %3d   minutes %3d %3d %3d   ", theme,
@@ -207,6 +208,11 @@ void describe(int theme) {
         printf("full ring, twelve dark\n");
     }
 }
+
+// Where the minute hand stands for a sample. The wall clock has nothing to do
+// with the millisecond counter, so this is any second of the hour: 37 and
+// 3600 have no factor in common, so ten minutes of samples reach them all.
+float minute_at(uint32_t now_ms) { return static_cast<float>(now_ms % 3600u) / 60.0f; }
 
 }  // namespace
 
@@ -225,22 +231,22 @@ int main() {
 
         // Ten minutes at an awkward step, so the samples walk through every
         // phase of every effect rather than landing on the same ones.
-        for (uint32_t now = 0; now < 10u * 60u * 1000u; now += 37) check(theme, now);
+        for (uint32_t now = 0; now < 10u * 60u * 1000u; now += 37) check(theme, now, minute_at(now));
 
         // And where the millisecond counter is large, and where it wraps.
         const uint32_t far[] = {0x7FFFF000u, 0xFFFFF000u};
         for (uint32_t start : far) {
-            for (uint32_t k = 0; k < 8192; k += 13) check(theme, start + k);
+            for (uint32_t k = 0; k < 8192; k += 13) check(theme, start + k, minute_at(start + k));
         }
     }
 
     // An index from flash could be anything; it must still give a theme.
     static ClockLook a, b;
-    app::clock_theme_look(count + 2, 1234, a);
-    app::clock_theme_look(2, 1234, b);
+    app::clock_theme_look(count + 2, 1234, 20.0f, a);
+    app::clock_theme_look(2, 1234, 20.0f, b);
     if (memcmp(&a, &b, sizeof(a)) != 0) fail(2, 1234, "an index past the end does not wrap");
-    app::clock_theme_look(255, 1234, a);
-    app::clock_theme_look(255 % count, 1234, b);
+    app::clock_theme_look(255, 1234, 20.0f, a);
+    app::clock_theme_look(255 % count, 1234, 20.0f, b);
     if (memcmp(&a, &b, sizeof(a)) != 0) fail(255 % count, 1234, "index 255 does not wrap");
 
     if (g_failures == 0) {

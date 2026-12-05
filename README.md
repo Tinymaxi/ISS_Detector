@@ -22,8 +22,11 @@ and a knob.
 **Turn the knob** to move between modes. **Press it** to go into what a mode has underneath — the
 list of passes, the alarm time, the settings menu — and **hold it** to go back. The **big button**
 does each mode's one obvious thing: start the game, measure the pups, switch the alarm on. In UHR
-it changes the clock's colours — eleven sets, six still and five that move — and the choice is
-remembered. Its lamp breathes slowly to say "press me"; *Einstellungen → Knopflicht* makes it glow
+it changes the clock's colours — twenty-one sets, twelve still and nine that move, the last ten
+from the seven-segment clock that came before this box, among them waves, lava, a light sweeping
+to and fro and *Farbuhr*, whose colour goes round the colour wheel once an hour with the minute
+hand — and the choice is remembered. Its lamp breathes slowly to say "press me";
+*Einstellungen → Knopflicht* makes it glow
 steadily or stay off instead, though the game and anything ringing still light it.
 
 **At night**, from 23:00 to 06:00 or whatever hours are set under *Einstellungen → Nachtuhr*

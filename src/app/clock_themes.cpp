@@ -7,12 +7,39 @@
 namespace app {
 namespace {
 
-enum class Effect : uint8_t { kPlain, kRainbow, kFire, kAurora, kSpace, kDisco };
+enum class Effect : uint8_t {
+    // Still.
+    kPlain,      // the hours in one colour, the minutes in another
+    kTopDown,    // each pair fading from its first colour at the top to its second at the foot
+    kTwoTone,    // the lying segments in a pair's first colour, the standing ones in its second
+    kPerDigit,   // every digit a colour of its own: the first of its pair, then the second
+    // Moving.
+    kRainbow,
+    kFire,
+    kAurora,
+    kSpace,
+    kDisco,
+    kWaves,
+    kLava,
+    kScanner,
+    kColourClock,
+};
+
+bool moves(Effect effect) {
+    switch (effect) {
+        case Effect::kPlain:
+        case Effect::kTopDown:
+        case Effect::kTwoTone:
+        case Effect::kPerDigit: return false;
+        default:                return true;
+    }
+}
 
 struct Theme {
     const char *name;     // for the LCD: plain letters and ä ö ü only
     Effect      effect;
-    Colour      hours, minutes;
+    Colour      hours, hours2;      // a pair's second colour is for the looks that have two
+    Colour      minutes, minutes2;
     Rgb         hour_hand, minute_hand;
     Rgb         tick, top;
 };
@@ -27,36 +54,92 @@ constexpr Rgb kDeepBlue{0.0f, 0.0f, 0.20f};
 // channel needs to be about 64 to light at all: every one below is either
 // well above that or meant to be off. The ring's levels are the floats the
 // rest of the firmware uses, where 0.2 to 0.3 is a dim mark.
+//
+// New looks go on the end: the box remembers the one it shows by its place
+// in this list.
 constexpr Theme kThemes[] = {
     // Bernstein keeps the box as it was first liked: amber digits, an amber
     // hour hand and a blue minute hand. The minutes are a shade towards gold.
-    {"Bernstein", Effect::kPlain, {255, 120, 0}, {255, 205, 0},
+    {"Bernstein", Effect::kPlain, {255, 120, 0}, {}, {255, 205, 0}, {},
      {1.0f, 0.42f, 0.0f}, {0.0f, 0.55f, 1.0f}, {0.0f, 0.17f, 0.27f}, kDeepBlue},
 
-    {"Ozean", Effect::kPlain, {0, 215, 255}, {40, 90, 255},
+    {"Ozean", Effect::kPlain, {0, 215, 255}, {}, {40, 90, 255}, {},
      {0.0f, 0.85f, 1.0f}, {0.10f, 0.30f, 1.0f}, {0.0f, 0.24f, 0.24f}, kDeepBlue},
 
-    {"Wald", Effect::kPlain, {0, 255, 70}, {200, 255, 0},
+    {"Wald", Effect::kPlain, {0, 255, 70}, {}, {200, 255, 0}, {},
      {0.0f, 1.0f, 0.25f}, {0.80f, 1.0f, 0.0f}, {0.18f, 0.27f, 0.0f}, {0.0f, 0.20f, 0.0f}},
 
-    {"Einhorn", Effect::kPlain, {255, 60, 170}, {150, 70, 255},
+    {"Einhorn", Effect::kPlain, {255, 60, 170}, {}, {150, 70, 255}, {},
      {1.0f, 0.22f, 0.65f}, {0.58f, 0.25f, 1.0f}, {0.28f, 0.12f, 0.22f}, {0.14f, 0.0f, 0.24f}},
 
-    {"Erdbeere", Effect::kPlain, {255, 30, 40}, {255, 150, 170},
+    {"Erdbeere", Effect::kPlain, {255, 30, 40}, {}, {255, 150, 170}, {},
      {1.0f, 0.08f, 0.10f}, {1.0f, 0.58f, 0.66f}, {0.30f, 0.14f, 0.16f}, {0.22f, 0.0f, 0.0f}},
 
-    {"Eis", Effect::kPlain, {255, 255, 255}, {70, 190, 255},
+    {"Eis", Effect::kPlain, {255, 255, 255}, {}, {70, 190, 255}, {},
      {1.0f, 1.0f, 1.0f}, {0.25f, 0.75f, 1.0f}, {0.20f, 0.24f, 0.28f}, {0.0f, 0.05f, 0.22f}},
 
     // The moving ones work their colours out as they go; what is written here
     // is only what they start from.
-    {"Regenbogen", Effect::kRainbow, {}, {}, {}, {}, {}, {}},
-    {"Feuer", Effect::kFire, {}, {}, {1.0f, 0.10f, 0.0f}, {1.0f, 0.80f, 0.0f}, {}, {}},
-    {"Polarlicht", Effect::kAurora, {}, {},
+    {"Regenbogen", Effect::kRainbow, {}, {}, {}, {}, {}, {}, {}, {}},
+    {"Feuer", Effect::kFire, {}, {}, {}, {}, {1.0f, 0.10f, 0.0f}, {1.0f, 0.80f, 0.0f}, {}, {}},
+    {"Polarlicht", Effect::kAurora, {}, {}, {}, {},
      {0.10f, 1.0f, 0.45f}, {0.75f, 0.15f, 1.0f}, {}, {}},
-    {"Weltraum", Effect::kSpace, {60, 120, 255}, {200, 70, 255},
+    {"Weltraum", Effect::kSpace, {60, 120, 255}, {}, {200, 70, 255}, {},
      {0.25f, 0.50f, 1.0f}, {0.80f, 0.28f, 1.0f}, {0.16f, 0.16f, 0.30f}, kDeepBlue},
-    {"Disco", Effect::kDisco, {}, {}, {}, {}, {}, {}},
+    {"Disco", Effect::kDisco, {}, {}, {}, {}, {}, {}, {}, {}},
+
+    // The rest are the patterns of the seven-segment clock that came before
+    // this box (timepiv15.py), in the order it had them. Its fire, northern
+    // lights, stars and flowing rainbow are above already.
+    //
+    // That clock asked the same of every pattern — the hours never look like
+    // the minutes — but there it was enough for the two to differ as a whole.
+    // Here every segment of the hours differs from every segment of the
+    // minutes, so where it swapped two colours between the pairs, each pair
+    // here has its own shade of both, and where its pairs shared a colour,
+    // they now part before it.
+
+    // An evening sky: high up, violet fading to pink, in the hours; lower
+    // down by the sun, orange fading to yellow, in the minutes.
+    {"Abendhimmel", Effect::kTopDown, {100, 0, 255}, {255, 0, 170}, {255, 80, 0}, {255, 220, 0},
+     {0.85f, 0.0f, 1.0f}, {1.0f, 0.45f, 0.0f}, {0.27f, 0.10f, 0.0f}, {0.14f, 0.0f, 0.26f}},
+
+    // Waves rolling across the time: deep blue to sky blue in the hours, sea
+    // green to green in the minutes.
+    {"Wellen", Effect::kWaves, {0, 0, 255}, {0, 210, 255}, {0, 255, 215}, {0, 255, 0},
+     {0.0f, 0.45f, 1.0f}, {0.10f, 1.0f, 0.30f}, {}, {}},
+
+    // Pink lying and cyan standing in the hours, the other way round in the
+    // minutes: a blue lying and a rose standing.
+    {"Neon", Effect::kTwoTone, {255, 0, 220}, {0, 255, 230}, {0, 150, 255}, {255, 0, 130},
+     {1.0f, 0.0f, 0.80f}, {0.0f, 1.0f, 1.0f}, {0.0f, 0.22f, 0.22f}, {0.20f, 0.0f, 0.12f}},
+
+    // Sweets: pink, orange, yellow and green, a digit each.
+    {"Bonbon", Effect::kPerDigit, {255, 0, 150}, {255, 95, 0}, {255, 225, 0}, {0, 255, 110},
+     {1.0f, 0.0f, 0.55f}, {0.0f, 1.0f, 0.35f}, {0.24f, 0.20f, 0.0f}, {0.20f, 0.0f, 0.10f}},
+
+    // Ice: the hours white at the top and ice blue at the foot, the minutes
+    // their reflection in deep water, upside down and darker.
+    {"Gletscher", Effect::kTopDown, {255, 255, 255}, {0, 210, 255}, {0, 25, 255}, {170, 130, 255},
+     {1.0f, 1.0f, 1.0f}, {0.45f, 0.30f, 1.0f}, {0.20f, 0.24f, 0.28f}, {0.0f, 0.05f, 0.22f}},
+
+    {"Lava", Effect::kLava, {}, {}, {}, {}, {1.0f, 0.35f, 0.0f}, {1.0f, 0.0f, 0.75f}, {}, {}},
+
+    // A spot sweeping to and fro, red over the hours and amber over the
+    // minutes, on digits left dimly lit in the same colours.
+    {"Lauflicht", Effect::kScanner, {140, 0, 0}, {255, 20, 0}, {140, 93, 0}, {255, 170, 0},
+     {1.0f, 0.08f, 0.0f}, {1.0f, 0.70f, 0.0f}, {}, {}},
+
+    // Gold lying and violet standing in the hours, the other way round in the
+    // minutes: a purple lying and a yellower gold standing.
+    {"Krone", Effect::kTwoTone, {255, 150, 0}, {130, 0, 255}, {230, 0, 255}, {255, 235, 0},
+     {1.0f, 0.55f, 0.0f}, {0.60f, 0.0f, 1.0f}, {0.27f, 0.16f, 0.0f}, {0.12f, 0.0f, 0.24f}},
+
+    // The flag: red hours, white minutes.
+    {"Schweiz", Effect::kPlain, {255, 0, 0}, {}, {255, 255, 255}, {},
+     {1.0f, 0.0f, 0.0f}, {1.0f, 1.0f, 1.0f}, {0.24f, 0.24f, 0.24f}, {0.22f, 0.0f, 0.0f}},
+
+    {"Farbuhr", Effect::kColourClock, {}, {}, {}, {}, {}, {}, {}, {}},
 };
 
 constexpr int kThemeCount = sizeof(kThemes) / sizeof(kThemes[0]);
@@ -81,6 +164,41 @@ using anim::wander;
 void fill_digits(ClockLook &look, Colour hours, Colour minutes) {
     for (int d = 0; d < ClockLook::kDigits; d++) {
         for (Colour &segment : look.digit[d]) segment = d < 2 ? hours : minutes;
+    }
+}
+
+// A pair's two colours mixed: 0 is all the first, 1 all the second.
+Colour between(const Theme &theme, bool minutes, float t) {
+    const Colour first = minutes ? theme.minutes : theme.hours;
+    const Colour second = minutes ? theme.minutes2 : theme.hours2;
+    return to_colour(mix(to_rgb(first), to_rgb(second), t));
+}
+
+// `c` brought to `level` by its strongest channel, so that a blend of two
+// colours is as bright between them as at either end.
+Rgb at_level(const Rgb &c, float level) {
+    const float peak = fmaxf(c.r, fmaxf(c.g, c.b));
+    return peak > 0.0f ? c.scaled(level / peak) : Rgb{};
+}
+
+// --- the still patterns ---------------------------------------------------------
+
+// Which segments lie flat: a, d and g. The rest stand, and the dot goes with
+// them.
+constexpr bool kLying[ClockLook::kSegments] = {true, false, false, true, false, false, true, false};
+
+void still_pattern(const Theme &theme, ClockLook &look) {
+    for (int d = 0; d < ClockLook::kDigits; d++) {
+        for (int s = 0; s < ClockLook::kSegments; s++) {
+            float t = 0.0f;
+            switch (theme.effect) {
+                case Effect::kTopDown:  t = 1.0f - kSegY[s]; break;
+                case Effect::kTwoTone:  t = kLying[s] ? 0.0f : 1.0f; break;
+                case Effect::kPerDigit: t = static_cast<float>(d % 2); break;
+                default:                break;
+            }
+            look.digit[d][s] = between(theme, d >= 2, t);
+        }
     }
 }
 
@@ -221,6 +339,108 @@ void disco(uint32_t now_ms, ClockLook &look) {
     look.minute_hand = hue_rgb(second, 1.0f);
 }
 
+// --- the moving patterns of the first clock ------------------------------------
+// These run across all four digits at once, as they did on the clock they
+// come from, rather than across one pair at a time.
+
+// Where a segment sits across the whole clock: 0 at the far left, 1 at the
+// last dot on the right.
+float across(int d, int s) {
+    return (static_cast<float>(d) * kDigitPitch + kSegX[s]) / (3.0f * kDigitPitch + kSegX[7]);
+}
+
+// Waves rolling across the time from left to right, one every five seconds,
+// from each pair's first colour in the troughs to its second on the crests.
+// Round the ring, two waves of their own roll clockwise.
+void waves(const Theme &theme, uint32_t now_ms, ClockLook &look) {
+    const float roll = phase(now_ms, 5200);
+    for (int d = 0; d < ClockLook::kDigits; d++) {
+        for (int s = 0; s < ClockLook::kSegments; s++) {
+            const float w = swell(0.95f * across(d, s) + 0.24f * (1.0f - kSegY[s]) - roll);
+            look.digit[d][s] = between(theme, d >= 2, w);
+        }
+    }
+
+    constexpr Rgb kTrough{0.0f, 0.15f, 1.0f};
+    constexpr Rgb kCrest{0.0f, 1.0f, 0.45f};
+    for (int i = 0; i < ClockLook::kRing; i++) {
+        const float w = swell(2.0f * static_cast<float>(i) / ClockLook::kRing - roll);
+        look.backdrop[i] = at_level(mix(kTrough, kCrest, w), 0.20f + 0.12f * w);
+    }
+}
+
+// Lava: colours flowing slowly into one another round a place on the colour
+// wheel — red to orange in the hours, violet to pink in the minutes. The
+// minutes stop short of the first clock's deepest pink, which came too near
+// the red of the hours. Round the ring, a glow creeps the other way.
+void lava(uint32_t now_ms, ClockLook &look) {
+    const float flow = phase(now_ms, 18000);
+    for (int d = 0; d < ClockLook::kDigits; d++) {
+        const bool minutes = d >= 2;
+        for (int s = 0; s < ClockLook::kSegments; s++) {
+            const float w = 2.0f * swell(flow + 0.64f * across(d, s) + 0.40f * (1.0f - kSegY[s])) - 1.0f;
+            const float turns = minutes ? 0.83f + 0.06f * w : 0.07f + 0.07f * w;
+            look.digit[d][s] = to_colour(hue_rgb(turns, 1.0f));
+        }
+    }
+
+    const float creep = phase(now_ms, 30000);
+    for (int i = 0; i < ClockLook::kRing; i++) {
+        const float w = swell(2.0f * static_cast<float>(i) / ClockLook::kRing + creep);
+        look.backdrop[i] = hue_rgb(0.01f + 0.06f * w, 0.20f + 0.14f * w);
+    }
+}
+
+// How far across the box each pixel of the ring is: 0 at nine o'clock, 1 at
+// three. A half plus half the sine of its angle.
+constexpr float kRingAcross[ClockLook::kRing] = {
+    0.500f, 0.629f, 0.750f, 0.854f, 0.933f, 0.983f, 1.000f, 0.983f, 0.933f, 0.854f, 0.750f, 0.629f,
+    0.500f, 0.371f, 0.250f, 0.146f, 0.067f, 0.017f, 0.000f, 0.017f, 0.067f, 0.146f, 0.250f, 0.371f,
+};
+
+// A bright spot sweeping from one side of the clock to the other and back in
+// three seconds: each pair's second colour where it is, its first, dimmer,
+// everywhere else. The ring lights up on whichever side the spot has reached,
+// in the hours' colour on the left and the minutes' on the right, the way the
+// digits sit.
+void scanner(const Theme &theme, uint32_t now_ms, ClockLook &look) {
+    const float spot = fabsf(2.0f * phase(now_ms, 3000) - 1.0f);
+    for (int d = 0; d < ClockLook::kDigits; d++) {
+        for (int s = 0; s < ClockLook::kSegments; s++) {
+            const float glow = clamp01(1.0f - 3.5f * fabsf(across(d, s) - spot));
+            look.digit[d][s] = between(theme, d >= 2, glow);
+        }
+    }
+
+    for (int i = 0; i < ClockLook::kRing; i++) {
+        const float glow = clamp01(1.0f - 3.5f * fabsf(kRingAcross[i] - spot));
+        const Rgb   colour = to_rgb(i < ClockLook::kRing / 2 ? theme.minutes2 : theme.hours2);
+        look.backdrop[i] = colour.scaled(0.20f + 0.22f * glow);
+    }
+}
+
+// How far round the colour wheel the minutes run ahead of the hours on the
+// colour clock. The first clock had 0.15, but through the gamma curve the
+// weaker channel all but goes out, and for some seconds of the hour — green
+// against a yellowish green, blue against a bluish violet — that left the two
+// alike. A fifth of the wheel keeps them apart.
+constexpr float kClockLead = 0.20f;
+
+// The colour tells the time. The hours go once round the colour wheel every
+// hour with the minute hand — red on the hour, green at twenty past, blue at
+// twenty to — and the minutes keep a fifth of the wheel ahead. The ring is
+// the wheel itself, so the minute hand always points at the colour of the
+// hours, and the hour hand is white to stand apart from it.
+void colour_clock(float minute, ClockLook &look) {
+    const float turns = minute / 60.0f;
+    fill_digits(look, to_colour(hue_rgb(turns, 1.0f)), to_colour(hue_rgb(turns + kClockLead, 1.0f)));
+    for (int i = 0; i < ClockLook::kRing; i++) {
+        look.backdrop[i] = hue_rgb(static_cast<float>(i) / ClockLook::kRing, 0.28f);
+    }
+    look.minute_hand = hue_rgb(turns, 1.0f);
+    look.hour_hand = {1.0f, 1.0f, 1.0f};
+}
+
 const Theme &theme_at(int index) {
     return kThemes[((index % kThemeCount) + kThemeCount) % kThemeCount];
 }
@@ -231,9 +451,9 @@ int clock_theme_count() { return kThemeCount; }
 
 const char *clock_theme_name(int index) { return theme_at(index).name; }
 
-bool clock_theme_animated(int index) { return theme_at(index).effect != Effect::kPlain; }
+bool clock_theme_animated(int index) { return moves(theme_at(index).effect); }
 
-void clock_theme_look(int index, uint32_t now_ms, ClockLook &look) {
+void clock_theme_look(int index, uint32_t now_ms, float minute, ClockLook &look) {
     const Theme &theme = theme_at(index);
 
     // What a still look is, and what a moving one starts from.
@@ -249,14 +469,23 @@ void clock_theme_look(int index, uint32_t now_ms, ClockLook &look) {
     switch (theme.effect) {
         case Effect::kPlain:
             return;
+        case Effect::kTopDown:
+        case Effect::kTwoTone:
+        case Effect::kPerDigit:
+            still_pattern(theme, look);
+            return;
         case Effect::kSpace:
             // A dark sky keeps its marks, like the still looks.
             space(theme, now_ms, look);
             return;
-        case Effect::kRainbow: rainbow(now_ms, look); break;
-        case Effect::kFire:    fire(now_ms, look); break;
-        case Effect::kAurora:  aurora(now_ms, look); break;
-        case Effect::kDisco:   disco(now_ms, look); break;
+        case Effect::kRainbow:     rainbow(now_ms, look); break;
+        case Effect::kFire:        fire(now_ms, look); break;
+        case Effect::kAurora:      aurora(now_ms, look); break;
+        case Effect::kDisco:       disco(now_ms, look); break;
+        case Effect::kWaves:       waves(theme, now_ms, look); break;
+        case Effect::kLava:        lava(now_ms, look); break;
+        case Effect::kScanner:     scanner(theme, now_ms, look); break;
+        case Effect::kColourClock: colour_clock(minute, look); break;
     }
 
     // The rest light the whole ring, where a mark would be lost among the

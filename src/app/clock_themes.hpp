@@ -1,9 +1,12 @@
 // The clock's colours.
 //
-// With the clock in front, the big button walks through these: eleven looks
-// for the time on the digits and the dial on the ring. Six stand still — a
-// pair of colours each — and five move: a rainbow that drifts across the
-// time, a fire, the northern lights, a night sky and a disco.
+// With the clock in front, the big button walks through these: twenty-one
+// looks for the time on the digits and the dial on the ring. Twelve stand
+// still — a pair of colours each, some of them in a pattern — and nine move:
+// a rainbow that drifts across the time, a fire, the northern lights, a night
+// sky, a disco, waves, lava, a light sweeping to and fro, and a clock that
+// tells the time by its colour. The last ten come from the seven-segment
+// clock that came before this box.
 //
 // Four things hold for every one of them, at every instant, and
 // tests/clock_themes_host checks them on the Mac:
@@ -59,7 +62,8 @@ const char *clock_theme_name(int index);
 bool clock_theme_animated(int index);
 
 // Fills in `look` for theme `index` (taken modulo the number there are) at
-// `now_ms`, milliseconds on any steadily running clock.
-void clock_theme_look(int index, uint32_t now_ms, ClockLook &look);
+// `now_ms`, milliseconds on any steadily running clock. `minute` is where the
+// minute hand stands, 0 up to 60, which only the colour clock reads.
+void clock_theme_look(int index, uint32_t now_ms, float minute, ClockLook &look);
 
 }  // namespace app

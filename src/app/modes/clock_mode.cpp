@@ -24,6 +24,12 @@ Colour scaled(Colour c, float k) {
             static_cast<uint8_t>(static_cast<float>(c.b) * k)};
 }
 
+// Where the minute hand stands, 0 up to 60, to the millisecond.
+float minute_hand(const LocalTime &t, uint32_t ms) {
+    const float second = static_cast<float>(t.second) + static_cast<float>(ms) / 1000.0f;
+    return static_cast<float>(t.minute) + second / 60.0f;
+}
+
 static_assert(ClockLook::kDigits == Digits::kDigits, "a look has a colour for every digit");
 static_assert(ClockLook::kSegments == Digits::kSegments, "and for every segment of it");
 static_assert(ClockLook::kRing == Ring::kCount, "and for every pixel of the ring");
@@ -61,11 +67,11 @@ void ClockMode::handle(const Input &in) {
 }
 
 void ClockMode::draw_digits(uint32_t now_ms, bool steady_colon) {
-    Digits &digits = app_.digits;
-
-    clock_theme_look(app_.settings.get().clock_theme, now_ms, look_);
+    Digits   &digits = app_.digits;
+    const int theme = app_.settings.get().clock_theme;
 
     if (!app_.time.valid()) {
+        clock_theme_look(theme, now_ms, 0.0f, look_);
         digits.text("----");
         digits.paint(look_.digit);
         return;
@@ -78,6 +84,7 @@ void ClockMode::draw_digits(uint32_t now_ms, bool steady_colon) {
     const uint32_t ms = app_.time.ms_in_second();
     if (ms < ms_before) t = app_.time.local_now();
 
+    clock_theme_look(theme, now_ms, minute_hand(t, ms), look_);
     digits.clock(t.hour, t.minute, steady_colon);
     if (!steady_colon) {
         // Six seconds there and back. Sixty is a multiple of six, so it runs
@@ -201,7 +208,7 @@ void ClockMode::draw(uint32_t now_ms) {
     // Twenty-four pixels round a twelve-hour dial: two per hour, and one every
     // two and a half minutes or seconds. All three hands move continuously.
     const float second = static_cast<float>(t.second) + static_cast<float>(ms) / 1000.0f;
-    const float minute = static_cast<float>(t.minute) + second / 60.0f;
+    const float minute = minute_hand(t, ms);
     const float hour = static_cast<float>(t.hour % 12) + minute / 60.0f;
     ring.dot(hour * 2.0f, look_.hour_hand);
     ring.dot(minute * 0.4f, look_.minute_hand);
