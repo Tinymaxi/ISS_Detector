@@ -2,9 +2,23 @@
 # Build / flash / monitor helper for the ISS-Box.
 #
 #   ./go.sh              build only
-#   ./go.sh flash        build, then load onto the Pico 2 W
+#   ./go.sh flash        build, then load onto the board
 #   ./go.sh monitor      open the USB serial console
 #   ./go.sh flash monitor
+#
+# A target name picks which binary, defaulting to the box firmware:
+#
+#   ./go.sh flash selftest     whole-board test, the one to use after soldering
+#   ./go.sh flash digit_test   the RGBDigits and the clock only
+#   ./go.sh flash ring_test    the NeoPixel ring only
+#   ./go.sh flash encoder_test the rotary encoder, with the digits and ring as a dial
+#
+# A board name picks which Pico it is built for. The two are different chips
+# and each refuses the other's firmware, so this has to match what is in the
+# sockets:
+#
+#   ./go.sh flash pico2_w      Pico 2 W (RP2350) — the default, in ./build
+#   ./go.sh flash pico_w       Pico W / WH (RP2040), in ./build-rp2040
 #
 # First flash needs BOOTSEL held while plugging in USB. After that the firmware
 # exposes a reset interface, so picotool can reboot the board itself.
@@ -25,27 +39,35 @@ PICOTOOL="$PICO_SDK_TOOLS/picotool/$PICOTOOL_VERSION/picotool/picotool"
 
 do_flash=false
 do_monitor=false
+target=iss_box
+board=""            # empty: whatever CMakeLists.txt defaults to
+build_dir=build
 for arg in "$@"; do
     case "$arg" in
         flash)   do_flash=true ;;
         monitor) do_monitor=true ;;
+        iss_box|selftest|digit_test|ring_test|encoder_test) target="$arg" ;;
+        pico2_w|rp2350) board=pico2_w; build_dir=build ;;
+        pico_w|rp2040)  board=pico_w;  build_dir=build-rp2040 ;;
         *) echo "unknown argument: $arg" >&2; exit 1 ;;
     esac
 done
 
 # --- build -----------------------------------------------------------------
-cmake -S . -B build -G Ninja > /dev/null
-cmake --build build
+cmake -S . -B "$build_dir" -G Ninja ${board:+-DPICO_BOARD=$board} > /dev/null
+cmake --build "$build_dir" --target "$target"
 
 echo
-arm-none-eabi-size build/iss_box.elf
+arm-none-eabi-size "$build_dir/$target.elf"
 
 # --- flash -----------------------------------------------------------------
 if $do_flash; then
     echo
     echo "Loading onto the board..."
     # -f asks a running board to reboot into BOOTSEL; -x runs it afterwards.
-    "$PICOTOOL" load -x -f build/iss_box.uf2
+    # If this says the file is for a different chip, the board in the sockets
+    # is the other kind of Pico: add pico_w or pico2_w to the command.
+    "$PICOTOOL" load -x -f "$build_dir/$target.uf2"
 fi
 
 # --- monitor ---------------------------------------------------------------
@@ -66,6 +88,6 @@ if $do_monitor; then
     fi
 
     echo
-    echo "Console on $port  —  quit with Ctrl-A then K"
+    echo "Console on $port  —  quit with Ctrl-A then K.  Type 'help' for the test commands."
     exec screen "$port" 115200
 fi

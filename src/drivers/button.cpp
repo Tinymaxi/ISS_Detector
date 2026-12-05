@@ -55,7 +55,7 @@ void Button::poll() {
         pressed_ = now;
         if (pressed_) {
             click_pending_ = true;
-            pressed_since_ = get_absolute_time();
+            pressed_since_ = last_change_;  // the edge itself, not the debounced verdict
             long_press_fired_ = false;
         }
     }

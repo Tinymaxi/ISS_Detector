@@ -12,16 +12,19 @@ constexpr int   kOversample = 16;
 constexpr float kAdcRefVolts = 3.3f;
 constexpr float kAdcFullScale = 4095.0f;
 
-// How fast the baseline chases the current reading.
+// How fast the baseline chases the current reading: a 90 second time constant.
 //
-// Size this against the ACTUAL update rate, not an assumed one: update() is
-// called every time round the main loop, which polls at 2 ms, so ~500 times a
-// second. The first version used 0.0008 on the assumption of ~20 Hz, giving a
-// 2.5 second time constant — fast enough to swallow a slow fart into its own
-// reference before it registered.
-//
-// alpha = 1 / (rate_hz * tau_seconds), for tau = 90 s at 500 Hz.
-constexpr float kBaselineAlpha = 1.0f / (500.0f * 90.0f);
+// This used to be a fixed fraction per call, sized for a main loop polling at
+// 500 Hz. That made the time constant a property of whoever was calling —
+// the first version assumed ~20 Hz and came out at 2.5 seconds, fast enough to
+// swallow a slow fart into its own reference before it registered, and the
+// self-test, calling 25 times a second, got half an hour instead. update() now
+// measures the time since it last ran, so the 90 seconds holds at any rate.
+constexpr float kBaselineTauS = 90.0f;
+
+// A long gap between calls counts as one step of this size rather than a
+// leap straight to the new reading.
+constexpr float kMaxStepS = 1.0f;
 
 }  // namespace
 
@@ -60,18 +63,24 @@ float GasSensor::read_sensor_volts() {
 void GasSensor::update() {
     latest_v_ = read_sensor_volts();
 
+    const absolute_time_t now = get_absolute_time();
+    float dt = static_cast<float>(absolute_time_diff_us(last_update_, now)) / 1.0e6f;
+    last_update_ = now;
+
     if (!baseline_ready_) {
         baseline_v_ = latest_v_;
         baseline_ready_ = true;
         return;
     }
     if (baseline_held_) return;
+    if (dt > kMaxStepS) dt = kMaxStepS;
+    if (dt < 0.0f) dt = 0.0f;
 
     // Chase downward quickly but upward slowly. Air clearing should be
     // followed promptly; a rising reading is the signal itself and must not be
     // absorbed into the reference.
-    const float alpha = (latest_v_ < baseline_v_) ? kBaselineAlpha * 8.0f : kBaselineAlpha;
-    baseline_v_ += alpha * (latest_v_ - baseline_v_);
+    const float tau = (latest_v_ < baseline_v_) ? kBaselineTauS / 8.0f : kBaselineTauS;
+    baseline_v_ += (dt / tau) * (latest_v_ - baseline_v_);
 }
 
 float GasSensor::excess_volts() const {
@@ -82,6 +91,7 @@ float GasSensor::excess_volts() const {
 void GasSensor::reset_baseline() {
     baseline_v_ = latest_v_;
     baseline_ready_ = true;
+    last_update_ = get_absolute_time();
 }
 
 int GasSensor::score(float excess_v, float full_scale_volts) const {

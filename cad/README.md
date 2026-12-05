@@ -39,30 +39,58 @@ breakout or an off-board item; these are the parts on the PCB itself.
 ### The Fresnel lens — `make-lens.py`
 
 **No public model exists for the `SB-F-02`.** LCSC hold it as `C89924` with no CAD data,
-Senba publish only a datasheet, and what turns up on GrabCAD and Sketchfab is generic
-Fresnel geometry. [`make-lens.py`](make-lens.py) revolves it from the dimensioned drawing
-in [`../datasheets/lens-SB-F-02.pdf`](../datasheets/lens-SB-F-02.pdf), which makes it the
-manufacturer's own geometry rather than someone's approximation.
+and every "Download" on [Senba's product page](https://www.senbasensor.com/fresnel-lens/sb-f-02.html)
+leads to a contact form. [`make-lens.py`](make-lens.py) builds it from the dimensioned
+drawing in [`../datasheets/lens-SB-F-02.pdf`](../datasheets/lens-SB-F-02.pdf).
+
+It is the one generator here that needs a CAD kernel — **CadQuery** — so the lens is an
+exact B-rep of true spheres, cones and cylinders rather than a triangle mesh. In Fusion
+that means joints snap to the pin axes and the bore.
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install cadquery && .venv/bin/python make-lens.py
+```
 
 | File | Result |
 |---|---|
-| `lens-sb-f-02.step` | **Ø25.75 × 16.90 mm**, z −5.40…+11.50, 4352 faces, 0 non-manifold edges, χ = 2 |
+| `lens-sb-f-02.step` | **Ø25.75 × 16.90 mm**, z −5.40…+11.50, one valid solid, 19 faces |
+
+**z = 0 is the flange's top face** — the plane that sits against the inside of the front
+panel, and the centre of the dome. Pin 1 is on +X.
 
 Dimensioned values used as-is: dome **R11.5** standing **11.5** above the flange, flange
-**Ø25.75 × 1.5** thick, bore **Ø8.10**, overall **16.9**.
+**Ø25.75**, dome base **Ø22.95**, three pins **Ø1.5** standing **2.2** proud of the flange
+underside, bore **Ø8.10**, overall **16.9**.
 
-**Two numbers are not on the drawing** and were scaled off the side view against the 8.10
-bore: the skirt outer diameter (**Ø12.30**) and the bore depth (3.9 mm blind). Nothing else
-depends on either — change them at the top of the script if a real part says otherwise.
+**Scaled off the drawing.** The drawing is a JPEG inside the PDF, stretched unevenly
+(155 × 144 ppi); at its native resolution it is **7.57 px/mm in both axes**, so these are
+good to about ±0.15 mm — the drawing's own tolerance:
+
+| | |
+|---|---|
+| Flange thickness | **2.58** |
+| Pin layout | **3 at 120°** on a **Ø22.2** pitch circle, round-ended. The front view shows two at ±9.64, the side view one at +11.03 and two overlapping at −5.55 — only three at 120° draws that |
+| Underside cone | Ø18.8 at the flange, narrowing to Ø14.0 at z −3.72 |
+| Collar | Ø13.2 at the top, drafted to Ø11.8 at the bottom face |
+| PIR seat | collar top at **z −3.76**, where the drawing shows the TO-5 can's rim resting with its window at z = 0 — the focal plane. A **BS612** seated there stands 0.94 above z = 0, inside the hollow dome |
+| Dome wall | **0.3** — the drawing gives its inner and outer faces as hidden lines 2 px apart |
+
+The model was checked by casting rays through the finished STEP and painting its
+silhouette over both views of the drawing: it lands within 1–2 px (0.15–0.25 mm)
+everywhere.
+
+> ⚠️ **The previous version of this model was wrong in two ways.** It had no pins, and it
+> read the **1.5** on the drawing as the flange thickness. That 1.5 is the *pin diameter*;
+> the flange is 2.58.
 
 > ⚠️ **The drawing does not reconcile with itself.** 11.5 above the flange plus 5.6 below
-> is 17.1, but the overall is given as 16.9. Both carry ±0.15. The model favours **R11.5 and
-> the 11.5 protrusion** — the two the enclosure actually needs — and takes the skirt to
-> −5.4 so the overall lands on 16.9 exactly. If you seat the lens off its *underside*
-> instead, add the missing 0.2 mm.
+> is 17.1, but the overall is given as 16.9. The pixels side with 16.9 — the bottom face
+> is 5.42 below the flange top — so the model takes 16.9.
 
-The Fresnel groove pattern on the inner surface is not modelled: it is the optical point of
-the part and mechanically irrelevant to a housing.
+Not modelled: the Fresnel facets inside the dome (the optics, mechanically irrelevant),
+the snap slots in the collar (visible as lines, but their count and width cannot be
+resolved), and two lines across the flange rim at z −0.33 and −1.39 that are probably the
+thin-wall moulding's inner faces.
 
 ### Generated solids — `make-primitives.py`
 
@@ -86,8 +114,10 @@ straight onto the board plane. Dimensions are measured from the LCSC meshes in `
 and cross-checked against the datasheets.
 
 The PIR is deliberately two bodies rather than one: the shoulder between the Ø9.10 base
-and the Ø8.20 can is what the Fresnel lens skirt keys on, and that relationship is still
-unresolved — see the PIR section of [`../docs/pcb-assembly.md`](../docs/pcb-assembly.md).
+and the Ø8.20 can is what the Fresnel lens keys on. The lens drawing shows the base rim
+resting on the lens collar's top face — z −3.76 in the lens model — so a joint between
+that face and the shoulder places the two. How the lens then holds the board is still
+open — see the PIR section of [`../docs/pcb-assembly.md`](../docs/pcb-assembly.md).
 
 ### Mesh-derived solids — `mesh-to-step.py`
 
@@ -149,10 +179,9 @@ things without one, and they are flat copper — there is nothing to model.
 both, but a mesh cannot be used as a cutting tool — for a clearance pocket, model a
 primitive from the dimensions above and keep the mesh only as a visual check.
 
-**Still missing: the `SB-F-02` Fresnel lens.** It is a mechanical part with no LCSC
-entry and no public model. It is also a simple revolve — flange Ø25.75 × 1.5 thick,
-dome R11.5 standing 11.5 above the flange, skirt 5.6 below with a Ø8.10 bore, 16.9
-overall. See the PIR section of [`../docs/pcb-assembly.md`](../docs/pcb-assembly.md).
+**The `SB-F-02` Fresnel lens** has no LCSC entry and no public model; it is generated —
+see [The Fresnel lens](#the-fresnel-lens--make-lenspy) above, and the PIR section of
+[`../docs/pcb-assembly.md`](../docs/pcb-assembly.md) for what it demands of the front panel.
 
 **Two heights that surprised us**, both confirmed against the models: the buzzer stands
 **5.5 mm**, not the 4.5 the CST-951AP datasheet quotes for its sibling; and the JST

@@ -3,6 +3,7 @@
 #include <cmath>
 
 #include "hardware/clocks.h"
+#include "hardware/dma.h"
 #include "ws2812.pio.h"
 
 namespace drivers {
@@ -82,8 +83,59 @@ void NeoPixels::fill(uint8_t r, uint8_t g, uint8_t b) {
 
 void NeoPixels::clear() { fill(0, 0, 0); }
 
+uint32_t NeoPixels::encode(uint8_t r, uint8_t g, uint8_t b) const {
+    const uint32_t gr = gamma_[r * master_ / 255];
+    const uint32_t gg = gamma_[g * master_ / 255];
+    const uint32_t gb = gamma_[b * master_ / 255];
+    return (gg << 24) | (gr << 16) | (gb << 8);  // GRB, left-aligned, as show() sends it
+}
+
+// Runs in the timer's interrupt. Starts the next frame unless the last one is
+// somehow still going out, in which case this turn is skipped.
+bool NeoPixels::frame_tick(repeating_timer_t *timer) {
+    NeoPixels *self = static_cast<NeoPixels *>(timer->user_data);
+    if (!self->frames_running_) return false;
+    if (dma_channel_is_busy(static_cast<uint>(self->dma_))) return true;
+    const uint      index = self->frame_index_ % self->frame_count_;
+    const uint32_t *frame = self->frames_ + static_cast<size_t>(index) * self->count_;
+    self->frame_index_ = self->frame_index_ + 1;
+    dma_channel_transfer_from_buffer_now(static_cast<uint>(self->dma_), frame, self->count_);
+    return true;
+}
+
+void NeoPixels::start_frames(const uint32_t *frames, uint frame_count, uint frame_us) {
+    if (pio_ == nullptr || frames == nullptr || frame_count == 0) return;
+    stop_frames();
+
+    if (dma_ < 0) {
+        dma_ = dma_claim_unused_channel(true);
+        dma_channel_config cfg = dma_channel_get_default_config(static_cast<uint>(dma_));
+        channel_config_set_transfer_data_size(&cfg, DMA_SIZE_32);
+        channel_config_set_read_increment(&cfg, true);
+        channel_config_set_write_increment(&cfg, false);
+        channel_config_set_dreq(&cfg, pio_get_dreq(pio_, sm_, true));
+        dma_channel_configure(static_cast<uint>(dma_), &cfg, &pio_->txf[sm_], nullptr, count_, false);
+    }
+
+    frames_ = frames;
+    frame_count_ = frame_count;
+    frame_index_ = 0;
+    frames_running_ = true;
+    // Negative: the period counts from one start to the next, not from the
+    // end of the callback, so the frames keep an even pace.
+    add_repeating_timer_us(-static_cast<int64_t>(frame_us), &NeoPixels::frame_tick, this, &timer_);
+}
+
+void NeoPixels::stop_frames() {
+    if (!frames_running_) return;
+    frames_running_ = false;
+    cancel_repeating_timer(&timer_);
+    while (dma_channel_is_busy(static_cast<uint>(dma_))) tight_loop_contents();
+    sleep_us(300);  // let the last frame latch before anything else is sent
+}
+
 void NeoPixels::show() {
-    if (pio_ == nullptr) return;
+    if (pio_ == nullptr || frames_running_) return;
 
     // Brightness and gamma first, because what reaches the LED is what draws
     // the current — measuring the raw values would overestimate badly.

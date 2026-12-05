@@ -30,7 +30,10 @@ public:
     // click, so raw counts are divided by this to get detents.
     static constexpr int kCountsPerDetent = 4;
 
-    RotaryEncoder(uint clk_pin, uint sw_pin);
+    // `reversed` turns the count round, for an encoder whose CLK and DT reach
+    // the pins the other way about. It cannot be done by swapping the pins:
+    // CLK has to be the lower of the two.
+    RotaryEncoder(uint clk_pin, uint sw_pin, bool reversed = false);
 
     void init(PIO pio = pio1);
 
@@ -44,6 +47,10 @@ public:
     // Cumulative detent position since boot.
     int detents() const { return detents_; }
 
+    // The raw quadrature count behind it, four per detent on most KY-040s.
+    // Exposed for bring-up, to check that assumption against the real part.
+    int32_t raw_count() const { return raw_; }
+
     // Current debounced state of the push switch.
     bool is_pressed() const { return pressed_; }
 
@@ -52,8 +59,11 @@ public:
     bool take_click();
 
 private:
+    int32_t read_count() const;
+
     uint     clk_pin_;
     uint     sw_pin_;
+    bool     reversed_;
     PIO      pio_ = nullptr;
     uint     sm_ = 0;
 

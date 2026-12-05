@@ -72,6 +72,7 @@ private:
 
     float latest_v_ = 0.0f;
     float baseline_v_ = 0.0f;
+    absolute_time_t last_update_{};
     bool  baseline_ready_ = false;
     bool  baseline_held_ = false;
 };

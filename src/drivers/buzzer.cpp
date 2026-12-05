@@ -25,6 +25,10 @@ constexpr uint32_t NOTE_D7 = 2349, NOTE_E7 = 2637, NOTE_F7 = 2794;
 // Without it, two identical notes in a row merge into one long tone.
 constexpr float kArticulation = 0.85f;
 
+// How often a sliding note is retuned. Fast enough to hear a sweep rather
+// than a staircase, slow enough not to spend the main loop on PWM maths.
+constexpr uint32_t kGlideStepUs = 4000;
+
 inline float clamp01(float v) { return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v); }
 
 }  // namespace
@@ -75,7 +79,7 @@ void Buzzer::start_tone(uint32_t freq_hz) {
     pwm_set_wrap(slice_, wrap);
     // 50% duty scaled by volume gives the loudest square wave at volume 1.
     pwm_set_chan_level(slice_, channel_,
-                       static_cast<uint16_t>((wrap + 1u) * 0.5f * volume_));
+                       static_cast<uint16_t>((wrap + 1u) * 0.5f * volume_ * master_));
     pwm_set_enabled(slice_, true);
     tone_on_ = true;
 }
@@ -88,10 +92,18 @@ void Buzzer::stop_tone() {
 void Buzzer::begin_note(size_t index) {
     const Note &n = melody_[index];
     const uint32_t slot_us = static_cast<uint32_t>(n.duration_ms) * 1000u;
+    // A sliding note sounds for its whole slot, so one slide can hand over to
+    // the next without a click; a steady one stops a little short.
+    const bool glides = n.glide_to_hz != 0 && n.freq_hz != 0;
+    sounding_us_ = glides ? slot_us : static_cast<uint32_t>(slot_us * kArticulation);
+    note_start_ = get_absolute_time();
     note_end_ = make_timeout_time_us(slot_us);
-    tone_end_ = make_timeout_time_us(static_cast<uint32_t>(slot_us * kArticulation));
+    tone_end_ = make_timeout_time_us(sounding_us_);
+    next_glide_ = make_timeout_time_us(kGlideStepUs);
     start_tone(n.freq_hz);
 }
+
+void Buzzer::set_master_volume(float v) { master_ = clamp01(v); }
 
 void Buzzer::play(const Note *melody, size_t length, float volume) {
     if (melody == nullptr || length == 0) {
@@ -122,6 +134,19 @@ void Buzzer::update() {
 
     if (tone_on_ && time_reached(tone_end_)) {
         stop_tone();  // brief gap so the next note is distinct
+    }
+
+    // Slide the pitch. The PWM's period register is double-buffered, so
+    // retuning mid-note lands on a cycle boundary and does not click.
+    const Note &n = melody_[index_];
+    if (tone_on_ && n.glide_to_hz != 0 && n.freq_hz != 0 && time_reached(next_glide_)) {
+        next_glide_ = make_timeout_time_us(kGlideStepUs);
+        float done = static_cast<float>(absolute_time_diff_us(note_start_, get_absolute_time())) /
+                     static_cast<float>(sounding_us_ ? sounding_us_ : 1);
+        done = clamp01(done);
+        const float freq = static_cast<float>(n.freq_hz) +
+                           (static_cast<float>(n.glide_to_hz) - static_cast<float>(n.freq_hz)) * done;
+        start_tone(static_cast<uint32_t>(freq));
     }
 
     if (!time_reached(note_end_)) return;

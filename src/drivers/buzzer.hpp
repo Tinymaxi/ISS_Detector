@@ -31,6 +31,11 @@ public:
     struct Note {
         uint16_t freq_hz;      // 0 = rest
         uint16_t duration_ms;
+        // If non-zero the pitch slides from freq_hz to here over the note, and
+        // the note runs into the next without a gap. That is what turns a row
+        // of beeps into a siren, a laser or a falling "aww". Left out of an
+        // initialiser it is zero, so plain {freq, ms} notes still work.
+        uint16_t glide_to_hz = 0;
     };
 
     explicit Buzzer(uint gpio);
@@ -49,6 +54,11 @@ public:
     void beep(uint16_t freq_hz = 2300, uint16_t duration_ms = 60, float volume = 0.6f);
     void stop();
 
+    // Scales everything, 0 to 1 — the box's volume setting. Each sound keeps
+    // its own relative level on top of this.
+    void set_master_volume(float v);
+    float master_volume() const { return master_; }
+
     // --- built-in melodies -------------------------------------------------
     static const Note *startup(size_t &length);
     static const Note *click(size_t &length);
@@ -65,6 +75,12 @@ private:
     uint  slice_ = 0;
     uint  channel_ = 0;
     float volume_ = 0.6f;
+    float master_ = 1.0f;
+
+    // The note in progress, for sliding its pitch as it plays.
+    absolute_time_t note_start_{};
+    absolute_time_t next_glide_{};
+    uint32_t        sounding_us_ = 0;
 
     const Note *melody_ = nullptr;
     size_t      length_ = 0;
@@ -78,7 +94,7 @@ private:
 
     // A one-shot beep is just a one-note melody, stored here so callers do not
     // have to keep an array alive.
-    Note scratch_{0, 0};
+    Note scratch_{0, 0, 0};
 };
 
 }  // namespace drivers

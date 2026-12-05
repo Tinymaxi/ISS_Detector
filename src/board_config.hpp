@@ -1,7 +1,10 @@
 // Pin assignments for Die ISS-Box.
 //
-// Target: Raspberry Pi Pico WH (RP2040). Physical pin numbers are given
-// throughout — they are what you count on the board, not the GPIO number.
+// Target: Raspberry Pi Pico 2 W (RP2350), in sockets on the fabricated board.
+// Bring-up ran on a Pico WH (RP2040) and every pin below is the same on both —
+// the two modules share a pinout, only the silicon differs. Physical pin
+// numbers are given throughout: they are what you count on the board, not the
+// GPIO number.
 //
 // LAID OUT FOR HAND-SOLDERING. The breadboard is temporary; the real build
 // goes onto Adafruit Perma-Proto boards, where adjacent pins
@@ -98,6 +101,12 @@ constexpr uint8_t RTC_ADDR = 0x68;
 constexpr uint PIN_ENCODER_SW  = 13;  // physical 17, needs an internal pull-up
 constexpr uint PIN_ENCODER_CLK = 14;  // physical 19, the PIO base pin
 constexpr uint PIN_ENCODER_DT  = 15;  // physical 20
+
+// Which way the knob counts. With the encoder as it is wired into the box, a
+// clockwise turn makes the decoder count down, so the driver is told to turn
+// the sign round. A knob that runs backwards wants this flipped — not its CLK
+// and DT swapped, which the decoder cannot follow.
+constexpr bool ENCODER_REVERSED = true;
 
 // --- Arcade button ---------------------------------------------------------
 constexpr uint PIN_BUTTON      = 19;  // physical 25, internal pull-up, to GND

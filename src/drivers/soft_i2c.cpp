@@ -32,7 +32,7 @@ bool SoftI2C::scl_high() {
     release(scl_);
     // A slave may hold the clock down to buy itself time. Wait, but not
     // forever — a permanently low clock is a fault, not back-pressure.
-    for (int i = 0; i < 1000; i++) {
+    for (uint i = 0; i < stretch_us_; i++) {
         if (gpio_get(scl_)) return true;
         sleep_us(1);
     }
@@ -136,6 +136,16 @@ bool SoftI2C::write(uint8_t addr, const uint8_t *data, size_t len, bool send_sto
     }
     if (send_stop) stop();
     return true;
+}
+
+uint32_t SoftI2C::write_regardless(uint8_t addr, const uint8_t *data, size_t len) {
+    start();
+    uint32_t acks = write_byte(static_cast<uint8_t>(addr << 1)) ? 1u : 0u;
+    for (size_t i = 0; i < len && i < 31; i++) {
+        if (write_byte(data[i])) acks |= 1u << (i + 1);
+    }
+    stop();
+    return acks;
 }
 
 bool SoftI2C::read(uint8_t addr, uint8_t *data, size_t len) {

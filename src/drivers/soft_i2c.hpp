@@ -43,9 +43,21 @@ public:
     // True only if the address and every data byte were acknowledged.
     bool write(uint8_t addr, const uint8_t *data, size_t len, bool send_stop = true);
 
+    // Sends the address and every byte whatever the answers, for a device
+    // whose acknowledgements cannot be trusted. Bit 0 of the result is the
+    // address's ACK, bit 1 the first byte's, and so on.
+    uint32_t write_regardless(uint8_t addr, const uint8_t *data, size_t len);
+
     // Reads len bytes, ACKing all but the last. True if the address was
     // acknowledged and the read completed.
     bool read(uint8_t addr, uint8_t *data, size_t len);
+
+    // The pace, which can be changed between transfers: a quarter of the clock
+    // period, and how long to wait for a slave that holds the clock low.
+    void set_bit_delay_us(uint us) { delay_us_ = us; }
+    uint bit_delay_us() const { return delay_us_; }
+    void set_stretch_timeout_us(uint us) { stretch_us_ = us; }
+    uint stretch_timeout_us() const { return stretch_us_; }
 
     // Convenience for the very common "write a register, read it back" shape.
     bool write_then_read(uint8_t addr, const uint8_t *tx, size_t tx_len, uint8_t *rx,
@@ -66,6 +78,7 @@ private:
     uint sda_;
     uint scl_;
     uint delay_us_;
+    uint stretch_us_ = 1000;
 };
 
 }  // namespace drivers

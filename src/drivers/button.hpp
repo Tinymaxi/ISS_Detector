@@ -27,6 +27,12 @@ public:
 
     bool is_pressed() const { return pressed_; }
 
+    // When the current (or most recent) press began, in microseconds since
+    // boot. This is the first edge poll() saw, not the moment the debounce
+    // let it through eight milliseconds later — which matters to a game that
+    // scores a press against a light moving a pixel every thirty.
+    uint64_t press_time_us() const { return to_us_since_boot(pressed_since_); }
+
     // True exactly once per press. Reading it consumes the event, so a slow
     // main loop cannot lose a click.
     bool take_click();

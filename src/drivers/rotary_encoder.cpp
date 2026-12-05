@@ -12,7 +12,13 @@ constexpr int64_t kDebounceUs = 5000;
 
 }  // namespace
 
-RotaryEncoder::RotaryEncoder(uint clk_pin, uint sw_pin) : clk_pin_(clk_pin), sw_pin_(sw_pin) {}
+RotaryEncoder::RotaryEncoder(uint clk_pin, uint sw_pin, bool reversed)
+    : clk_pin_(clk_pin), sw_pin_(sw_pin), reversed_(reversed) {}
+
+int32_t RotaryEncoder::read_count() const {
+    const int32_t count = quadrature_encoder_get_count(pio_, sm_);
+    return reversed_ ? -count : count;
+}
 
 void RotaryEncoder::init(PIO pio) {
     pio_ = pio;
@@ -30,7 +36,7 @@ void RotaryEncoder::init(PIO pio) {
     gpio_set_dir(sw_pin_, GPIO_IN);
     gpio_pull_up(sw_pin_);
 
-    raw_ = quadrature_encoder_get_count(pio_, sm_);
+    raw_ = read_count();
     detents_ = raw_ / kCountsPerDetent;
     last_reported_detents_ = detents_;
 
@@ -41,7 +47,7 @@ void RotaryEncoder::init(PIO pio) {
 void RotaryEncoder::poll() {
     if (pio_ == nullptr) return;
 
-    raw_ = quadrature_encoder_get_count(pio_, sm_);
+    raw_ = read_count();
     detents_ = raw_ / kCountsPerDetent;
 
     // Active low: the switch shorts to GND when pressed.

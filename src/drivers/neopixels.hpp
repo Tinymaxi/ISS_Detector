@@ -21,6 +21,7 @@
 
 #include "hardware/pio.h"
 #include "pico/stdlib.h"
+#include "pico/time.h"
 
 namespace drivers {
 
@@ -48,9 +49,23 @@ public:
     uint32_t last_frame_ma() const { return last_ma_; }
 
     // Applies brightness, gamma and the current budget, then pushes the frame.
+    // Does nothing while frames are running (below).
     void show();
 
     uint count() const { return count_; }
+
+    // The word for one pixel as the PIO shifts it out, with the master
+    // brightness and gamma applied (but no current budget).
+    uint32_t encode(uint8_t r, uint8_t g, uint8_t b) const;
+
+    // Hands the chain over to a hardware timer and a DMA channel, which send
+    // `frame_count` ready-encoded frames of count() words each, one after
+    // another, one every `frame_us`, round and round, however busy the main
+    // loop is. For lighting the LEDs less often than their own lowest step.
+    // The frames are read in place, so they may be changed while running.
+    void start_frames(const uint32_t *frames, uint frame_count, uint frame_us);
+    void stop_frames();
+    bool frames_running() const { return frames_running_; }
 
 private:
     struct Rgb {
@@ -68,6 +83,15 @@ private:
 
     Rgb     buf_[kMaxPixels] = {};
     uint8_t gamma_[256] = {};
+
+    static bool frame_tick(repeating_timer_t *timer);
+
+    int               dma_ = -1;
+    repeating_timer_t timer_{};
+    const uint32_t   *frames_ = nullptr;
+    uint              frame_count_ = 0;
+    volatile uint     frame_index_ = 0;
+    volatile bool     frames_running_ = false;
 };
 
 }  // namespace drivers
