@@ -150,7 +150,9 @@ void ClockMode::draw(uint32_t now_ms) {
                  s / 60, s % 60, tm.paused() ? " Pause" : "");
     }
 
-    if (air.stuffy) snprintf(info[n++], sizeof(info[0]), "Lüften! %u ppm", air.co2_ppm);
+    // The air as a word rather than a number of ppm, which means nothing to
+    // the person the box is for.
+    if (air.stuffy) snprintf(info[n++], sizeof(info[0]), "Bitte lüften!");
 
     const uint32_t     now = app_.time.now();
     const astro::Pass *target = app_.iss.target();
@@ -171,7 +173,7 @@ void ClockMode::draw(uint32_t now_ms) {
     }
 
     if (air.valid && !air.stuffy) {
-        snprintf(info[n++], sizeof(info[0]), "CO2 %u  %.1f" SYM_DEG "C", air.co2_ppm,
+        snprintf(info[n++], sizeof(info[0]), "Luft gut  %.1f" SYM_DEG "C",
                  static_cast<double>(air.temperature_c));
     }
 

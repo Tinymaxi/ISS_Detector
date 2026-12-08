@@ -137,16 +137,33 @@ struct Settings {
 
     uint8_t button_lamp;  // app::ButtonLamp; was spare, so zero: breathing
 
-    // RECHNEN: the level last chosen (0, counting, on a box that never chose
-    // one; see app/math_problems.hpp) and every star earned so far — one for
-    // each sum answered right the first time.
+    // RECHNEN: the level last chosen (0, plus to ten, on a box that never
+    // chose one; see app/math_problems.hpp) and every star earned so far —
+    // one for each sum answered right the first time.
     uint8_t  math_level;
     uint16_t math_stars;
 
+    // The last thing the box did on its own that could be heard: when (unix
+    // seconds, 0 for not known), what (app::BoxEvent), and for a restart the
+    // part of the main loop that hung. Kept so that "it made a noise in the
+    // night" can be looked up afterwards with 'status', even after the plug
+    // has been pulled.
+    uint32_t last_event_time;
+    uint8_t  last_event;
+    uint8_t  last_event_detail;
+
+    // 1 once math_level counts the levels as they are now. Until December
+    // 2026 the first was counting to ten and there was no times or divide;
+    // App::begin() moves an older choice to the same level in the new list.
+    uint8_t math_levels_v2;
+
     // Room for later settings, saved as zero, so a setting that means "off"
     // or "as before" at zero can go here without another version.
-    uint8_t spare[8];
+    uint8_t spare[1];
 };
+
+// Settings::last_event. Zero, on a box that has never recorded one, is none.
+enum class BoxEvent : uint8_t { kNone, kAlarm, kTimer, kGas, kWatchdog };
 
 class SettingsStore {
 public:

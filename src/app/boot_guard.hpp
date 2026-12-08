@@ -85,6 +85,17 @@ public:
 
     static const char *name(BootStep s);
     static const char *name(LoopStep s);
+
+    // True when the watchdog ended the last run. Such a start is meant to go
+    // unnoticed: no tune, and back to lights out if the lights were out — a
+    // box that hangs at three in the night must not wake the house when it
+    // comes back.
+    static bool watchdog_restart();
+    static LoopStep died_in();  // where in the main loop, after such a start
+
+    // Whether the lights are out, kept where a watchdog restart can read it.
+    static void remember_dark(bool dark);
+    static bool was_dark();
 };
 
 }  // namespace app

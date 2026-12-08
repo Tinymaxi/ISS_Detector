@@ -10,10 +10,13 @@ namespace {
 
 using maths::Kind;
 
-constexpr uint32_t kRightMs = 1800;       // the praise, before the next sum
+// The answer stays up until somebody presses: time to look at the dots and
+// see why, and the next sum comes when whoever is playing is ready for it.
+// A press this soon after is the same press that answered, or one too eager,
+// and does nothing.
+constexpr uint32_t kPressAfterMs = 1000;
 constexpr uint32_t kCountStartMs = 600;   // wrong twice: a moment, then the box counts
 constexpr uint32_t kCountStepMs = 330;    // ...a dot at a time
-constexpr uint32_t kRevealHoldMs = 2200;  // ...and the answer stays up this long
 constexpr uint32_t kDoneMs = 12000;       // the end of a round, before going back
 constexpr uint32_t kGoneStartMs = 900;    // a take-away shows all of its dots first,
 constexpr uint32_t kGoneFadeMs = 700;     // ...then puts out the ones taken away
@@ -22,8 +25,8 @@ constexpr uint32_t kGoneFadeMs = 700;     // ...then puts out the ones taken awa
 // counted at half, counted ones at full and whitened, which tells them apart
 // even in daylight.
 constexpr float kDotLevel = 0.5f;
-constexpr Rgb   kFirst{0.0f, 0.25f, 1.0f};      // a sum's first number: blue
-constexpr Rgb   kSecond{1.0f, 0.45f, 0.0f};     // its second: orange
+constexpr Rgb   kFirst{0.0f, 0.25f, 1.0f};      // a sum's first number, every other group: blue
+constexpr Rgb   kSecond{1.0f, 0.45f, 0.0f};     // its second, the groups between: orange
 constexpr Rgb   kGone{0.32f, 0.0f, 0.0f};       // taken away: a dim red
 constexpr Rgb   kBeyond{0.55f, 0.55f, 0.55f};   // counted, but no dot to count
 
@@ -120,7 +123,6 @@ void MathMode::ask() {
     asked_ms_ = app_.now_ms();
     answer_ = 0;
     tries_ = 0;
-    help_ = false;
     counted_ticked_ = 0;
     message_until_ms_ = 0;
     wrong_until_ms_ = 0;
@@ -151,9 +153,7 @@ void MathMode::submit() {
         enter_state(State::kReveal);
         return;
     }
-    // Once: which way it is off, and the dots — counting along with the knob —
-    // to help with the second go.
-    help_ = true;
+    // Once: only which way it is off. The dots would give the answer away.
     say(answer_ > problem_.answer ? "Zu viel!" : "Zu wenig!", 2500);
     wrong_until_ms_ = app_.now_ms() + 700;
 }
@@ -226,8 +226,8 @@ void MathMode::handle(const Input &in) {
             if (in.hold) {
                 stop();
                 app_.sounds.play(Sound::kBack);
-            } else if (in.click || in.button) {
-                next();  // no need to wait
+            } else if ((in.click || in.button) && can_go_on(app_.now_ms())) {
+                next();
             }
             break;
 
@@ -242,6 +242,20 @@ void MathMode::handle(const Input &in) {
     }
 }
 
+// Whether the bottom line says how to go on: from three seconds after the
+// answer could be left, every other two and a half seconds.
+bool MathMode::press_hint(uint32_t now_ms) const {
+    if (!can_go_on(now_ms)) return false;
+    const uint32_t t = now_ms - state_since_ms_;
+    return t > 3000 && (t / 2500) % 2 == 1;
+}
+
+bool MathMode::can_go_on(uint32_t now_ms) const {
+    if (now_ms - state_since_ms_ < kPressAfterMs) return false;
+    // Counting the answer out is not cut short: the dots are the point.
+    return state_ != State::kReveal || counted_out(now_ms) >= problem_.answer;
+}
+
 int MathMode::counted_out(uint32_t now_ms) const {
     const uint32_t t = now_ms - state_since_ms_;
     if (t < kCountStartMs) return 0;
@@ -252,9 +266,6 @@ int MathMode::counted_out(uint32_t now_ms) const {
 void MathMode::tick(uint32_t now_ms) {
     const uint32_t t = now_ms - state_since_ms_;
     switch (state_) {
-        case State::kRight:
-            if (t >= kRightMs) next();
-            break;
 
         case State::kReveal: {
             // A click for every dot the box counts, as the knob would.
@@ -263,9 +274,6 @@ void MathMode::tick(uint32_t now_ms) {
                 counted_ticked_ = n;
                 app_.sounds.tick(1);
             }
-            const uint32_t total =
-                kCountStartMs + static_cast<uint32_t>(problem_.answer) * kCountStepMs + kRevealHoldMs;
-            if (t >= total) next();
             break;
         }
 
@@ -288,9 +296,10 @@ void MathMode::problem_text(char *out, size_t len, int shown, bool blink_off) co
         snprintf(answer, sizeof answer, "%s", blink_off ? " " : "?");
     }
     switch (problem_.kind) {
-        case Kind::kCount: snprintf(out, len, "Wie viele? %s", answer); break;
-        case Kind::kPlus:  snprintf(out, len, "%d + %d = %s", problem_.a, problem_.b, answer); break;
-        case Kind::kMinus: snprintf(out, len, "%d - %d = %s", problem_.a, problem_.b, answer); break;
+        case Kind::kPlus:   snprintf(out, len, "%d + %d = %s", problem_.a, problem_.b, answer); break;
+        case Kind::kMinus:  snprintf(out, len, "%d - %d = %s", problem_.a, problem_.b, answer); break;
+        case Kind::kTimes:  snprintf(out, len, "%d mal %d = %s", problem_.a, problem_.b, answer); break;
+        case Kind::kDivide: snprintf(out, len, "%d : %d = %s", problem_.a, problem_.b, answer); break;
     }
 }
 
@@ -333,18 +342,19 @@ void MathMode::draw_dots(uint32_t now_ms, int counted, bool rainbow) {
         if (k >= n) {
             c = kBeyond;  // counted past the last dot
         } else {
-            Rgb base;
-            switch (p.kind) {
-                case Kind::kCount: base = anim::hue_rgb(static_cast<float>(k) * 0.085f, 1.0f); break;
-                case Kind::kPlus:  base = k < p.a ? kFirst : kSecond; break;
-                default:           base = kFirst; break;
-            }
+            const int  group = p.group(k);
+            const bool grouped = p.kind == Kind::kTimes || p.kind == Kind::kDivide;
+            const Rgb  base = group % 2 == 0 ? kFirst : kSecond;
             const bool taken = p.kind == Kind::kMinus && k >= p.answer;
             if (k < counted) {
                 if (taken) {
                     c = kBeyond;  // counting the ones that were taken away
                 } else if (rainbow) {
-                    c = anim::hue_rgb(static_cast<float>(k) / Ring::kCount + anim::phase(now_ms, 1200), 1.0f);
+                    // A times or a share keeps its groups: a colour each,
+                    // turning together, so that "three fours" can be seen.
+                    const float hue = grouped ? static_cast<float>(group) * 0.17f
+                                              : static_cast<float>(k) / Ring::kCount;
+                    c = anim::hue_rgb(hue + anim::phase(now_ms, 1200), 1.0f);
                 } else {
                     c = whiten(base);
                 }
@@ -422,15 +432,13 @@ void MathMode::draw(uint32_t now_ms) {
                 digits.text(d);
             }
 
-            if (maths::shows_dots(level()) || help_) {
-                draw_dots(now_ms, maths::counts_along(level()) || help_ ? answer_ : 0, false);
-            } else {
-                // In the head: nothing to count, only a light going round
-                // while the thinking happens.
-                const float pos = anim::phase(now_ms, 2400) * Ring::kCount;
-                ring.dot(pos, {0.55f, 0.40f, 0.0f});
-                ring.dot(pos - 1.0f, {0.18f, 0.12f, 0.0f});
-            }
+            // No dots while the sum is being worked out — counting them, or
+            // turning until they were all lit, would be the answer. Only a
+            // light going round while the thinking happens; the dots come
+            // with the answer.
+            const float pos = anim::phase(now_ms, 2400) * Ring::kCount;
+            ring.dot(pos, {0.55f, 0.40f, 0.0f});
+            ring.dot(pos - 1.0f, {0.18f, 0.12f, 0.0f});
             break;
         }
 
@@ -439,7 +447,7 @@ void MathMode::draw(uint32_t now_ms) {
             lcd.center(0, line);
             snprintf(line, sizeof line, "%s %s", kPraise[index_ % kPraiseCount],
                      tries_ == 0 ? SYM_STAR : SYM_TICK);
-            lcd.center(1, line);
+            lcd.center(1, press_hint(now_ms) ? "Weiter: drücken" : line);
             digits.colour(kGreen);
             snprintf(d, sizeof d, "=%3d", problem_.answer);
             digits.text(d);
@@ -454,7 +462,7 @@ void MathMode::draw(uint32_t now_ms) {
             lcd.center(0, line);
             if (all) {
                 snprintf(line, sizeof line, "Es sind %d!", problem_.answer);
-                lcd.center(1, line);
+                lcd.center(1, press_hint(now_ms) ? "Weiter: drücken" : line);
             } else {
                 lcd.center(1, "Wir zählen ...");
             }

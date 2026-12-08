@@ -5,11 +5,13 @@
 // to what src/app/math_problems.hpp promises —
 //
 //   the answer is right, and between 1 and 20;
-//   the numbers are the level's (plus to ten, minus from eleven to twenty...);
+//   the numbers are the level's (plus to ten, minus from eleven to twenty,
+//   times and shares to twenty...);
 //   no sum comes twice running;
 //   every answer the level can have does come up;
 //   the dots, and a count that runs past them, fit on the ring, with the gap
-//   between a sum's two numbers left dark.
+//   between a sum's two numbers left dark, and the groups of a times or a
+//   share each the size they should be.
 //
 // The jokes: every question and answer wraps into at most four lines of
 // sixteen columns, loses nothing on the way, and uses only characters the LCD
@@ -73,33 +75,45 @@ bool lcd_text(const char *s, int *columns, std::string *bad) {
 
 std::string describe(const maths::Problem &p) {
     char buf[64];
-    const char *kind = p.kind == maths::Kind::kCount ? "count" : p.kind == maths::Kind::kPlus ? "plus" : "minus";
+    const char *kind = p.kind == maths::Kind::kPlus    ? "plus"
+                       : p.kind == maths::Kind::kMinus ? "minus"
+                       : p.kind == maths::Kind::kTimes ? "times"
+                                                       : "divide";
     snprintf(buf, sizeof buf, "%s a=%d b=%d answer=%d", kind, p.a, p.b, p.answer);
     return buf;
 }
 
-// The range of answers each level can give, and whether `p` is one of its sums.
-void level_answers(int level, int *lo, int *hi) {
+// Whether `p` is one of the sums `level` asks.
+bool belongs(int level, const maths::Problem &p) {
+    using maths::Kind;
+    const bool times = p.kind == Kind::kTimes && p.a >= 2 && p.b >= 2 && p.a * p.b <= 20;
+    const bool divide = p.kind == Kind::kDivide && p.b >= 2 && p.answer >= 2 && p.a == p.b * p.answer && p.a <= 20;
     switch (level) {
-        case 0:  *lo = 1, *hi = 10; break;
-        case 1:  *lo = 2, *hi = 10; break;
-        case 2:  *lo = 1, *hi = 9; break;
-        case 3:  *lo = 11, *hi = 20; break;
-        case 4:  *lo = 1, *hi = 19; break;
-        default: *lo = 1, *hi = 20; break;
+        case 0: return p.kind == Kind::kPlus && p.answer <= 10;
+        case 1: return p.kind == Kind::kMinus && p.a <= 10;
+        case 2: return p.kind == Kind::kPlus && p.answer >= 11 && p.answer <= 20;
+        case 3: return p.kind == Kind::kMinus && p.a >= 11 && p.a <= 20;
+        case 4: return times;
+        case 5: return divide;
+        default:
+            return (p.kind == Kind::kPlus && p.answer <= 20) || (p.kind == Kind::kMinus && p.a <= 20) || times ||
+                   divide;
     }
 }
 
-bool belongs(int level, const maths::Problem &p) {
+// Every answer `level` can have, worked out from every sum it could ask.
+void level_answers(int level, bool can[maths::kMaxAnswer + 1]) {
     using maths::Kind;
-    switch (level) {
-        case 0: return p.kind == Kind::kCount && p.a >= 1 && p.a <= 10 && p.b == 0;
-        case 1: return p.kind == Kind::kPlus && p.answer <= 10;
-        case 2: return p.kind == Kind::kMinus && p.a <= 10;
-        case 3: return p.kind == Kind::kPlus && p.answer >= 11 && p.answer <= 20;
-        case 4: return p.kind == Kind::kMinus && p.a >= 11 && p.a <= 20;
-        default:
-            return (p.kind == Kind::kPlus && p.answer <= 20) || (p.kind == Kind::kMinus && p.a <= 20);
+    for (int a = 0; a <= 20; a++) {
+        for (int b = 1; b <= 20; b++) {
+            const maths::Problem cands[] = {{Kind::kPlus, a, b, a + b},
+                                            {Kind::kMinus, a, b, a - b},
+                                            {Kind::kTimes, a, b, a * b},
+                                            {Kind::kDivide, a, b, a % b == 0 ? a / b : -1}};
+            for (const maths::Problem &p : cands) {
+                if (p.a >= 1 && p.answer >= 1 && p.answer <= maths::kMaxAnswer && belongs(level, p)) can[p.answer] = true;
+            }
+        }
     }
 }
 
@@ -113,10 +127,10 @@ void check_sums() {
         if (!lcd_text(name, &cols, &bad)) fail("level name", std::string(name) + " has " + bad);
         if (cols > kLcdColumns - 2) fail("level name", std::string(name) + " leaves no room for the arrows");
 
-        int lo = 0, hi = 0;
-        level_answers(level, &lo, &hi);
+        bool can[maths::kMaxAnswer + 1] = {};
+        level_answers(level, can);
         bool     seen[maths::kMaxAnswer + 1] = {};
-        bool     seen_plus = false, seen_minus = false;
+        bool     seen_kind[4] = {};
         uint32_t rng = 12345u + static_cast<uint32_t>(level);
         maths::Problem previous;
         for (int i = 0; i < kSamples; i++) {
@@ -126,18 +140,20 @@ void check_sums() {
             if (!belongs(level, p)) fail("not this level's", what);
             if (p.answer < 1 || p.answer > maths::kMaxAnswer) fail("answer out of range", what);
             switch (p.kind) {
-                case Kind::kCount:
-                    if (p.answer != p.a) fail("count wrong", what);
-                    break;
                 case Kind::kPlus:
                     if (p.a < 1 || p.b < 1 || p.a + p.b != p.answer) fail("sum wrong", what);
-                    seen_plus = true;
                     break;
                 case Kind::kMinus:
                     if (p.b < 1 || p.a - p.b != p.answer) fail("take-away wrong", what);
-                    seen_minus = true;
+                    break;
+                case Kind::kTimes:
+                    if (p.a * p.b != p.answer) fail("times wrong", what);
+                    break;
+                case Kind::kDivide:
+                    if (p.b < 1 || p.b * p.answer != p.a) fail("share wrong", what);
                     break;
             }
+            seen_kind[static_cast<int>(p.kind)] = true;
             if (i > 0 && p.kind == previous.kind && p.a == previous.a && p.b == previous.b) {
                 fail("the same sum twice running", what);
             }
@@ -162,57 +178,82 @@ void check_sums() {
                     if (maths::ring_position(p, k) == p.a) fail("the gap has a dot on it", what);
                 }
             }
-
-            // What the LCD writes: "19 + 1 = 20", "Wie viele? 10".
-            char text[48];
-            if (p.kind == Kind::kCount) {
-                snprintf(text, sizeof text, "Wie viele? %d", p.answer);
-            } else {
-                snprintf(text, sizeof text, "%d %c %d = %d", p.a, p.kind == Kind::kPlus ? '+' : '-', p.b, p.answer);
+            if (p.kind == Kind::kTimes || p.kind == Kind::kDivide) {
+                // The groups: as many as there should be, each as big. For a
+                // share, the first group is the answer, which is what the
+                // box counts out on a second wrong try.
+                const int groups = p.kind == Kind::kTimes ? p.a : p.b;
+                const int size = p.kind == Kind::kTimes ? p.b : p.answer;
+                int       in[maths::kMaxAnswer + 1] = {};
+                for (int k = 0; k < p.dots(); k++) {
+                    const int g = p.group(k);
+                    if (g < 0 || g >= groups) fail("a dot outside the groups", what);
+                    else in[g]++;
+                }
+                for (int g = 0; g < groups; g++) {
+                    if (in[g] != size) fail("a group the wrong size", what);
+                }
             }
+
+            // What the LCD writes: "19 + 1 = 20", "10 mal 2 = 20", "20 : 10 = 2".
+            char text[48];
+            const char *sign = p.kind == Kind::kPlus    ? "+"
+                               : p.kind == Kind::kMinus ? "-"
+                               : p.kind == Kind::kTimes ? "mal"
+                                                        : ":";
+            snprintf(text, sizeof text, "%d %s %d = %d", p.a, sign, p.b, p.answer);
             if (static_cast<int>(strlen(text)) > kLcdColumns) fail("too long for the LCD", text);
 
             previous = p;
         }
 
-        for (int a = lo; a <= hi; a++) {
-            if (!seen[a]) fail("an answer never comes up", std::string(name) + ": " + std::to_string(a));
+        int lo = 0, hi = 0;
+        for (int a = 1; a <= maths::kMaxAnswer; a++) {
+            if (can[a] && !seen[a]) fail("an answer never comes up", std::string(name) + ": " + std::to_string(a));
+            if (seen[a] && !can[a]) fail("an answer the level should not have", std::string(name) + ": " + std::to_string(a));
+            if (can[a] && lo == 0) lo = a;
+            if (can[a]) hi = a;
         }
 
         // Every sum the level has, about as often as every other: no 1 + 1
         // five times as often as 4 + 5.
         {
-            static int tally[3][maths::kMaxAnswer + 1][maths::kMaxAnswer + 1];
+            static int tally[4][maths::kMaxAnswer + 1][maths::kMaxAnswer + 1];
             memset(tally, 0, sizeof tally);
             uint32_t r = 777u + static_cast<uint32_t>(level);
             for (int i = 0; i < kSamples; i++) {
                 const maths::Problem p = maths::make_problem(level, r);
                 tally[static_cast<int>(p.kind)][p.a][p.b]++;
             }
-            int most = 0, least = kSamples, kinds = 0;
+            // Within each kind of sum: the mixed level gives each kind a
+            // quarter of the time, however many sums of it there are.
+            int kinds = 0;
             for (auto &kind : tally) {
+                int most = 0, least = kSamples, sums = 0, total = 0;
                 for (auto &row : kind) {
                     for (int n : row) {
                         if (n == 0) continue;
-                        kinds++;
+                        sums++;
+                        total += n;
                         if (n > most) most = n;
                         if (n < least) least = n;
                     }
                 }
+                if (sums == 0) continue;
+                kinds += sums;
+                // Counted by chance, each wanders round its expected count by
+                // about the square root of it; five times that is not chance.
+                const double expected = static_cast<double>(total) / sums;
+                const double allowed = 5.0 * sqrt(expected);
+                if (most > expected + allowed || least < expected - allowed) {
+                    fail("some sums far likelier than others",
+                         std::string(name) + ": " + std::to_string(most) + " against " + std::to_string(least));
+                }
             }
-            // Counted by chance, each wanders round its expected count by
-            // about the square root of it; five times that is not chance.
-            const double expected = static_cast<double>(kSamples) / kinds;
-            const double allowed = 5.0 * sqrt(expected);
-            if (most > expected + allowed || least < expected - allowed) {
-                fail("some sums far likelier than others",
-                     std::string(name) + ": " + std::to_string(most) + " against " + std::to_string(least));
-            }
-            printf("      %d different sums, each between %d and %d times in %d\n", kinds, least, most, kSamples);
+            printf("      %d different sums in %d\n", kinds, kSamples);
         }
 
-        // A round never asks the same sum twice — but counting to ten, which
-        // has only ten, may very rarely have to.
+        // A round never asks the same sum twice.
         {
             uint32_t r = 4242u + static_cast<uint32_t>(level);
             int      repeats = 0;
@@ -228,24 +269,15 @@ void check_sums() {
                     }
                 }
             }
-            if (repeats > (level == 0 ? rounds / 100 : 0)) {
+            if (repeats > 0) {
                 fail("a sum twice in a round", std::string(name) + ": " + std::to_string(repeats) + " times in " +
                                                    std::to_string(rounds) + " rounds");
             }
         }
-        if (level == maths::kLevels - 1 && !(seen_plus && seen_minus)) {
-            fail("the last level does not mix", name);
+        if (level == maths::kLevels - 1 && !(seen_kind[0] && seen_kind[1] && seen_kind[2] && seen_kind[3])) {
+            fail("the last level does not mix all four", name);
         }
-        printf("ok    %-14s answers %2d to %2d, dots %s, counting along %s\n", name, lo, hi,
-               maths::shows_dots(level) ? "yes" : "no ", maths::counts_along(level) ? "yes" : "no");
-    }
-
-    // The help the levels promise.
-    for (int level = 0; level < maths::kLevels; level++) {
-        const bool along = level <= 2, dots = level <= 4;
-        if (maths::counts_along(level) != along || maths::shows_dots(level) != dots) {
-            fail("help", std::string(maths::level_name(level)) + " has the wrong help");
-        }
+        printf("ok    %-14s answers %2d to %2d\n", name, lo, hi);
     }
 }
 

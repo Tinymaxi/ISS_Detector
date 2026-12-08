@@ -211,6 +211,29 @@ void Console::print_status() {
     printf("records  game %u, pups %u; sums: %u stars, level %u\n", cfg.game_best, cfg.pups_best,
            static_cast<unsigned>(cfg.math_stars), static_cast<unsigned>(cfg.math_level));
     {
+        // The last thing the box did on its own, for "what was that noise?".
+        const BoxEvent e = static_cast<BoxEvent>(cfg.last_event);
+        const char    *what = e == BoxEvent::kAlarm      ? "the alarm clock rang"
+                              : e == BoxEvent::kTimer    ? "the kitchen timer rang"
+                              : e == BoxEvent::kGas      ? "the gas alarm rang"
+                              : e == BoxEvent::kWatchdog ? "the watchdog restarted it"
+                                                         : nullptr;
+        if (what == nullptr) {
+            printf("last     nothing recorded\n");
+        } else {
+            char when[32] = "at a time not known";
+            if (cfg.last_event_time != 0) {
+                const LocalTime t = app_.time.local(cfg.last_event_time);
+                snprintf(when, sizeof when, "%02d.%02d. %02d:%02d", t.day, t.month, t.hour, t.minute);
+            }
+            printf("last     %s, %s", what, when);
+            if (e == BoxEvent::kWatchdog) {
+                printf(", hung in \"%s\"", BootGuard::name(static_cast<LoopStep>(cfg.last_event_detail)));
+            }
+            printf("\n");
+        }
+    }
+    {
         const drivers::Lcd1602Rgb &lcd = app_.screen.lcd();
         static const char *const   kKind[] = {"NONE FOUND", "PCA9633", "three-channel"};
         printf("lcd      %s; backlight %s at 0x%02X, last sent %u %u %u, %s\n",

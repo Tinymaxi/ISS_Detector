@@ -46,6 +46,7 @@ static_assert(offsetof(Settings, night_from_hour) == kLength[1], "version 2 does
 static_assert(offsetof(Settings, button_lamp) == 276, "button_lamp is not in the old spare bytes");
 static_assert(offsetof(Settings, math_level) == 277, "math_level is not in the old spare bytes");
 static_assert(offsetof(Settings, math_stars) == 278, "math_stars is not in the old spare bytes");
+static_assert(offsetof(Settings, last_event_time) == 280, "last_event_time is not in the old spare bytes");
 
 // The two sectors, counted back from the end of flash. The very last two are
 // left alone: the SDK's Bluetooth stack keeps its pairing keys there, and

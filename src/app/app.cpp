@@ -194,6 +194,19 @@ void App::begin(bool co2_sensor_present) {
     iss.begin();
     network.begin();
 
+    // RECHNEN's levels were renumbered when counting went and times and
+    // divide came: the level chosen before keeps its meaning. Counting to
+    // ten goes to plus to ten, the nearest there is now.
+    {
+        Settings &cfg = settings.get();
+        if (cfg.math_levels_v2 == 0) {
+            constexpr uint8_t kOldToNew[6] = {0, 0, 1, 2, 3, 6};
+            cfg.math_level = cfg.math_level < 6 ? kOldToNew[cfg.math_level] : 0;
+            cfg.math_levels_v2 = 1;
+            settings.save();
+        }
+    }
+
     // The kitchen timer starts where it was last set.
     const uint16_t saved = settings.get().timer_seconds;
     timer.set(saved == kTimerUnset       ? KitchenTimer::kDefaultSeconds
@@ -205,8 +218,16 @@ void App::begin(bool co2_sensor_present) {
 
     now_ms_ = to_ms_since_boot(get_absolute_time());
     last_input_ms_ = now_ms_;
-    toast("Die ISS-Box", "Hallo!", 1600);
-    sounds.play(Sound::kStartup);
+    if (BootGuard::watchdog_restart()) {
+        // Back from a hang, perhaps in the middle of the night: quietly, and
+        // with the lights out again if they were.
+        printf("boot: starting quietly after the watchdog\n");
+        note_event(BoxEvent::kWatchdog, static_cast<uint8_t>(BootGuard::died_in()));
+        if (BootGuard::was_dark()) lights_out(true);
+    } else {
+        toast("Die ISS-Box", "Hallo!", 1600);
+        sounds.play(Sound::kStartup);
+    }
 
     // A box that has never been told a network walks its owner through
     // setting one up, as soon as it has said hello.
@@ -251,6 +272,7 @@ void App::lights_out(bool quiet) {
     if (!quiet) sounds.play(Sound::kNight);
     input.ignore_press();
     dark_ = true;
+    BootGuard::remember_dark(true);
     dark_since_ms_ = now_ms_;
     peek_until_ms_ = 0;
     printf("dark: lights out\n");
@@ -259,6 +281,7 @@ void App::lights_out(bool quiet) {
 void App::wake_up(bool quiet) {
     if (!dark_) return;
     dark_ = false;
+    BootGuard::remember_dark(false);
     peek_until_ms_ = 0;
     input.ignore_press();  // the press that woke the box does nothing else
     last_input_ms_ = now_ms_;
@@ -530,9 +553,7 @@ void App::poll_air() {
     co2_warned_ = true;
     last_co2_warning_ms_ = now_ms_;
     sounds.play(Sound::kCo2Warn);
-    char line[40];
-    snprintf(line, sizeof(line), "CO2 %u ppm", air_.co2_ppm);
-    toast("Bitte lüften!", line, 5000);
+    toast("Bitte lüften!", "Fenster auf!", 5000);
 }
 
 // --- gas -----------------------------------------------------------------------------
@@ -652,12 +673,24 @@ bool App::birthday_today() const {
     return t.day == cfg.birthday_day && t.month == cfg.birthday_month;
 }
 
+void App::note_event(BoxEvent what, uint8_t detail) {
+    Settings &cfg = settings.get();
+    cfg.last_event = static_cast<uint8_t>(what);
+    cfg.last_event_detail = detail;
+    cfg.last_event_time = time.valid() ? time.now() : 0;
+    settings.save();
+}
+
 void App::ring_now(Ringing what) {
     if (what == Ringing::kNone) return;
     // These ring through the dark and through the night clock, and bring the
     // lights back with them: an alarm clock that stayed silent because it
     // had been told to be dark would be worse than no alarm clock.
     if (dark_) printf("dark: lights on, for the %s\n", ringing_name(what));
+    note_event(what == Ringing::kAlarm   ? BoxEvent::kAlarm
+               : what == Ringing::kTimer ? BoxEvent::kTimer
+                                         : BoxEvent::kGas,
+               0);
     dark_ = false;
     night_ = false;
     night_forced_ = false;

@@ -5,7 +5,7 @@ and a knob.
 
 | Mode | NeoPixel ring (24 px) | NeoPixel 7-segment | LCD |
 |---|---|---|---|
-| **UHR** | analogue clock: hour, minute and second hands, twelve o'clock the darker mark | `HH:MM`, hours and minutes in different colours, a dot stepping to and fro, one dot a second | date, then next pass / CO₂ / sunrise and sunset / alarm in turn |
+| **UHR** | analogue clock: hour, minute and second hands, twelve o'clock the darker mark | `HH:MM`, hours and minutes in different colours, a dot stepping to and fro, one dot a second | date, then next pass / the air ("Luft gut" or "Bitte lüften!") and temperature / sunrise and sunset / alarm in turn |
 | **ISS** | idle orbit, then a ten-minute fuse, then a compass on the station | countdown to the next visible pass | when, how bright, how high, from where to where |
 | **HIMMEL** | tonight's Moon as it looks, or a 24-hour dial of day and night | days to full moon, or sunrise and sunset | the phase, or sunrise and sunset |
 | **LUFT** | CO₂ as an arc in one colour: green, yellow from 800 ppm, orange, red | ppm (or °C, or % humidity) | CO₂, temperature, humidity |
@@ -61,17 +61,18 @@ it worked out on the box, with no network. SCHLAFLICHT is a light to fall asleep
 from the bottom and empties again, four seconds in and five out, dimming all the while, and after
 5 to 30 minutes it has gone out and the box stays dark until the big button is pressed.
 
-**RECHNEN** is sums, ten to a round. The ring shows each one as dots — the first number in blue,
-a dark pixel, the second in orange; for a take-away all of them, and then the ones taken away go
-out red — the LCD writes it down, and the knob turns the answer up on the digits. The big button
-(or the knob) says "that's it". Right the first time is a star, and the stars are saved: the LCD
-says how many have been collected so far. Wrong once, it says "Zu viel!" or "Zu wenig!" and the
-dots light up one by one as the knob counts, to count along with; wrong twice, the box counts it
-out itself and goes on. Pressing the knob before a round chooses one of six levels: *Zählen bis 10*,
-*Plus bis 10* and *Minus bis 10* light the dots up as the knob counts; *Plus bis 20* and *Minus bis
-20* show the dots and leave the counting to the child; *Profi bis 20* is plus and minus in the head,
-with the dots only as help after a wrong answer. Every sum a level has is as likely as any other,
-and none comes twice in a round.
+**RECHNEN** is sums, ten to a round: the LCD writes one down — "4 + 3 = ?", "3 mal 4 = ?",
+"12 : 3 = ?" — and the knob turns the answer up on the digits. The big button (or the knob) says
+"that's it". The ring gives nothing away while the sum is being worked out, only a light going
+round; right, and the dots show why — the first number in blue and the second in orange, what is
+left of a take-away with the rest gone out red, the groups of a times or a share-out each in a
+colour of their own. Right the first time is a star, and the stars are saved: the LCD says how
+many have been collected so far. Wrong once, it says "Zu viel!" or "Zu wenig!"; wrong twice, the
+box counts the answer out on the dots itself. Either way the answer stays up until a press, so
+there is time to look at it, and the next sum comes when whoever is playing is ready. Pressing the knob before a round chooses
+one of seven levels: *Plus bis 10*, *Minus bis 10*, *Plus bis 20*, *Minus bis 20*, *Mal bis 20*,
+*Geteilt bis 20*, and *Profi bis 20*, which mixes all four. Every sum a level has is as likely as
+any other, and none comes twice in a round.
 
 **WITZE** tells jokes and riddles in German, forty-eight of them: schoolyard classics (*Was ist
 grün und klopft an die Tür?*), a few about space, and some riddles. The big button shows a

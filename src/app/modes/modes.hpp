@@ -187,13 +187,12 @@ private:
 };
 
 // --- RECHNEN -----------------------------------------------------------------
-// Sums, ten to a round. The ring shows them as dots to count — the first
-// number blue, the second orange, the ones taken away going out red — the LCD
-// writes them down, and the knob turns the answer up on the digits. Right the
-// first time is a star; wrong says "too many" or "too few" and brings the
-// counting along as help; wrong twice and the box counts it out itself. Six
-// levels, from counting to ten to plus and minus to twenty in the head; see
-// app/math_problems.hpp.
+// Sums, ten to a round: plus, minus, times and share-outs. The LCD writes one
+// down and the knob turns the answer up on the digits; the ring keeps the
+// answer to itself until it is given, then shows it as dots. Right the first
+// time is a star; wrong says "too many" or "too few"; wrong twice and the box
+// counts it out itself. Seven levels, from plus to ten to all four kinds to
+// twenty; see app/math_problems.hpp.
 //   Button       start a round; in a round, that is the answer
 //   Knob press   choose the level; in a round, also the answer
 //   Knob hold    stop
@@ -223,6 +222,8 @@ private:
     void say(const char *message, uint32_t ms = 2000);
 
     int  counted_out(uint32_t now_ms) const;  // how far the box has counted, revealing
+    bool can_go_on(uint32_t now_ms) const;    // whether a press moves on from the answer
+    bool press_hint(uint32_t now_ms) const;   // time to say so on the LCD
     void problem_text(char *out, size_t len, int shown_answer, bool blink_off) const;
     void marks_text(char *out, size_t len) const;
     void draw_dots(uint32_t now_ms, int counted, bool rainbow);
@@ -239,7 +240,6 @@ private:
     int            index_ = 0;   // which sum of the round, from 0
     int            answer_ = 0;  // as turned up so far; 0 is none yet
     int            tries_ = 0;   // wrong answers to this sum
-    bool           help_ = false;
     int            counted_ticked_ = 0;  // the last number the count-out ticked for
 
     // Each sum's result: kNotYet, or how it went.

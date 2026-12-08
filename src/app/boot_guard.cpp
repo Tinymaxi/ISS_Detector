@@ -25,6 +25,11 @@ constexpr uint32_t kCountMagic = 0xC0B0B000;
 constexpr int      kLoopReg = 2;
 constexpr uint32_t kLoopMagic = 0x100B5000;
 
+// And the one after that, whether the lights were out. (The SDK keeps 4 to 7
+// for its own restarts.)
+constexpr int      kDarkReg = 3;
+constexpr uint32_t kDarkMagic = 0xDA4C0000;
+
 // Longer than the slowest thing the main loop legitimately does, which is
 // erasing a flash sector to save the settings.
 constexpr uint32_t kWatchdogMs = 8000;
@@ -34,6 +39,7 @@ BootStep g_died_at = BootStep::kNone;
 LoopStep g_died_in = LoopStep::kNone;
 uint32_t g_start_number = 1;
 bool     g_restart_asked_for = false;
+bool     g_was_dark = false;
 
 }  // namespace
 
@@ -91,8 +97,12 @@ void BootGuard::begin() {
                     ? static_cast<LoopStep>(l & 0xFF)
                     : LoopStep::kNone;
 
+    const uint32_t d = watchdog_hw->scratch[kDarkReg];
+    g_was_dark = g_watchdog_ended_last_run && d == (kDarkMagic | 1u);
+
     watchdog_hw->scratch[kStepReg] = kMagic;
     watchdog_hw->scratch[kLoopReg] = kLoopMagic;
+    watchdog_hw->scratch[kDarkReg] = kDarkMagic;
 
     const uint32_t c = watchdog_hw->scratch[kCountReg];
     const uint32_t before = (c & kMagicMask) == kCountMagic ? (c & 0xFF) : 0;
@@ -103,6 +113,16 @@ void BootGuard::begin() {
     // watchdog without letting it time out.
     g_restart_asked_for = watchdog_caused_reboot() && !watchdog_enable_caused_reboot();
 }
+
+bool BootGuard::watchdog_restart() { return g_watchdog_ended_last_run; }
+
+LoopStep BootGuard::died_in() { return g_died_in; }
+
+void BootGuard::remember_dark(bool dark) {
+    watchdog_hw->scratch[kDarkReg] = kDarkMagic | (dark ? 1u : 0u);
+}
+
+bool BootGuard::was_dark() { return g_was_dark; }
 
 void BootGuard::report() {
     const unsigned long n = g_start_number;

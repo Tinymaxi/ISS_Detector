@@ -234,6 +234,10 @@ public:
     // the little tune: for the sleep light going out by itself, and for the
     // lights coming back after ten hours.
     void lights_out(bool quiet = false);
+
+    // Writes down what the box just did of its own accord; see
+    // Settings::last_event.
+    void note_event(BoxEvent what, uint8_t detail);
     void wake_up(bool quiet = false);
     bool dark() const { return dark_; }
     bool peeking() const { return dark_ && static_cast<int32_t>(now_ms_ - peek_until_ms_) < 0; }
