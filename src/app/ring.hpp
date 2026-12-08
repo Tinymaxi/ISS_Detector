@@ -52,6 +52,11 @@ public:
     // fading in proportion to the fraction.
     void arc(float from, float length, const Rgb &c);
 
+    // How bright the whole ring is sent, 255 full; see
+    // NeoPixels::set_after_gamma. The app puts it back to full every frame,
+    // so only a mode that asks for it is dimmed.
+    void set_dim(uint8_t level);
+
     // Sends the frame if it differs from the last one sent. Returns true if
     // it did. `force` resends regardless, to heal a glitched frame.
     bool show(bool force = false);

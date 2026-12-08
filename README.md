@@ -5,29 +5,44 @@ and a knob.
 
 | Mode | NeoPixel ring (24 px) | NeoPixel 7-segment | LCD |
 |---|---|---|---|
-| **UHR** | analogue clock: hour, minute and second hands, twelve o'clock the darker mark | `HH:MM`, hours and minutes in different colours, a dot stepping to and fro, one dot a second | date, then next pass / the air ("Luft gut" or "Bitte lüften!") and temperature / sunrise and sunset / alarm in turn |
+| **UHR** | one of six faces, chosen with the knob: the clock's hands, a sundial, the Moon, the air, warmth and humidity, or where the ISS is | `HH:MM`, hours and minutes in different colours, a dot stepping to and fro, one dot a second | date, and underneath what the ring shows, with a timer or "Bitte lüften!" in between |
 | **ISS** | idle orbit, then a ten-minute fuse, then a compass on the station | countdown to the next visible pass | when, how bright, how high, from where to where |
 | **HIMMEL** | tonight's Moon as it looks, or a 24-hour dial of day and night | days to full moon, or sunrise and sunset | the phase, or sunrise and sunset |
 | **LUFT** | CO₂ as an arc in one colour: green, yellow from 800 ppm, orange, red | ppm (or °C, or % humidity) | CO₂, temperature, humidity |
 | **PUPS** | countdown, then a bar graph | score 0–99 | verdict |
 | **SPIEL** | a light to hit as it passes twelve o'clock, a little faster with every hit | score, lives as dots | points, record |
-| **RECHNEN** | the sum as dots to count: the first number blue, the second orange, the ones taken away going out red | the answer, turned up on the knob | the sum, and a star for each one right |
+| **RECHNEN** | nothing while working it out; once answered, the sum as dots in colours, gently breathing | the answer, turned up on the knob | the sum, and a star for each one right |
 | **WITZE** | a smiley that laughs at the answer | `HAHA` | the joke, then the answer |
 | **DISCO** | ten light shows, each until the button moves on; the last never repeats | the same shows | the show's name |
 | **WECKER** | alarm and present hour on a 12-hour dial | alarm time | on/off, how long until it rings, the ringtone |
 | **TIMER** | the time left, as an arc that shrinks back to twelve | `MM:SS` left, or gone for the stopwatch | running, paused, ready |
 | **SCHLAFLICHT** | a warm light that fills and empties, to breathe along with | — | a word to start with, then nothing |
-| **EINSTELLUNGEN** | — | — | WiFi, location, time zone, sound, night clock, button lamp, ring orientation, clock, birthday |
+| **EINSTELLUNGEN** | — | — | WiFi, location, time zone, sound, night clock, button lamp, how bright the clock's ring is (hell, gedämpft, schwach), ring orientation, clock, birthday |
+
+**The ring in UHR** is chosen by pressing the knob, and the choice is remembered. *Uhr*: hour,
+minute and second hands, twelve o'clock the darker mark; the LCD takes turns with the next pass,
+the air and sunrise and sunset. *Sonnenuhr*: a 24-hour dial with noon at the top, day a warm glow
+and night deep blue, sunrise and sunset in orange and the sun going round; the LCD says sunrise and
+sunset and how long it stays light or dark ("Hell noch 2h05", "Nacht noch 9h30"). *Mond*: tonight's Moon, as in HIMMEL, with its phase and
+the days to full moon. *Luft*: the CO₂ arc from LUFT, with "Luft prima", "Luft gut" or "Bitte
+lüften!" and the ppm. *Wärme*: temperature clockwise from twelve, a pixel a degree from 15 °C so
+that 21 °C reaches three o'clock, blue when cold, green when right, orange and red when warm; and
+humidity anticlockwise, half the ring 100 %, sand when dry, blue when fine, violet when damp; the
+LCD says "21.3°C angenehm" and "45% Feuchte gut". *ISS*: a compass, north at twelve, with the
+station on it wherever it is in the world, deep blue below the horizon and whiter the higher it is;
+the LCD says where it is flying over, how far away it is and when it can next be seen.
 
 **Turn the knob** to move between modes. **Press it** to go into what a mode has underneath — the
-list of passes, the alarm time, the settings menu — and **hold it** to go back. The **big button**
+list of passes, the alarm time, the settings menu, the next face of the clock's ring — and **hold it** to go back. The **big button**
 does each mode's one obvious thing: start the game, measure the pups, switch the alarm on. In UHR
 it changes the clock's colours — twenty-one sets, twelve still and nine that move, the last ten
 from the seven-segment clock that came before this box, among them waves, lava, a light sweeping
 to and fro and *Farbuhr*, whose colour goes round the colour wheel once an hour with the minute
 hand — and the choice is remembered. Its lamp breathes slowly to say "press me";
 *Einstellungen → Knopflicht* makes it glow
-steadily or stay off instead, though the game and anything ringing still light it.
+steadily, breathe only while the box is being used (*bei Benutzung*: it goes out five minutes after
+the last turn or press and comes back with the next) or stay off instead, though the game and
+anything ringing still light it.
 
 **At night**, from 23:00 to 06:00 or whatever hours are set under *Einstellungen → Nachtuhr*
 (21 to 9, say), the box goes to a night clock once nobody has touched it for a minute: only the time, in red on the digits at the LEDs' lowest step (1 out of 255), with the colon
@@ -64,9 +79,11 @@ from the bottom and empties again, four seconds in and five out, dimming all the
 **RECHNEN** is sums, ten to a round: the LCD writes one down — "4 + 3 = ?", "3 mal 4 = ?",
 "12 : 3 = ?" — and the knob turns the answer up on the digits. The big button (or the knob) says
 "that's it". The ring gives nothing away while the sum is being worked out, only a light going
-round; right, and the dots show why — the first number in blue and the second in orange, what is
-left of a take-away with the rest gone out red, the groups of a times or a share-out each in a
-colour of their own. Right the first time is a star, and the stars are saved: the LCD says how
+round; right, and the dots show why, in strong colours (orange, purple, turquoise, raspberry,
+lime, sky blue, gold, magenta) that start somewhere new with each sum: the two numbers of a sum in
+two colours, the added part breathing gently; what is left of a take-away steady and what was taken
+away glowing faintly; the groups of a times or a share-out each in a colour of its own, with a slow
+ripple running across them. Right the first time is a star, and the stars are saved: the LCD says how
 many have been collected so far. Wrong once, it says "Zu viel!" or "Zu wenig!"; wrong twice, the
 box counts the answer out on the dots itself. Either way the answer stays up until a press, so
 there is time to look at it, and the next sum comes when whoever is playing is ready. Pressing the knob before a round chooses

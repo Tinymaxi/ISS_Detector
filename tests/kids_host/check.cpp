@@ -9,9 +9,9 @@
 //   times and shares to twenty...);
 //   no sum comes twice running;
 //   every answer the level can have does come up;
-//   the dots, and a count that runs past them, fit on the ring, with the gap
-//   between a sum's two numbers left dark, and the groups of a times or a
-//   share each the size they should be.
+//   the dots, and a count that runs past them, fit on the ring with no dark
+//   pixel among them, and the groups of a times or a share are each the size
+//   they should be.
 //
 // The jokes: every question and answer wraps into at most four lines of
 // sixteen columns, loses nothing on the way, and uses only characters the LCD
@@ -172,11 +172,9 @@ void check_sums() {
                 if (used[pos]) fail("two things on one pixel", what);
                 used[pos] = true;
             }
-            if (p.kind == Kind::kPlus) {
-                // The gap: nothing counted lands on it before the dots are done.
-                for (int k = 0; k < p.dots(); k++) {
-                    if (maths::ring_position(p, k) == p.a) fail("the gap has a dot on it", what);
-                }
+            // No dark pixel among the dots: one looks like a broken LED.
+            for (int k = 0; k < p.dots(); k++) {
+                if (maths::ring_position(p, k) != k) fail("a gap among the dots", what);
             }
             if (p.kind == Kind::kTimes || p.kind == Kind::kDivide) {
                 // The groups: as many as there should be, each as big. For a

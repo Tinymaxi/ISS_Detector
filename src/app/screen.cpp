@@ -11,6 +11,39 @@ namespace {
 
 constexpr uint32_t kProbeIntervalMs = 5000;
 
+// The backlight's glide: a step every frame, so a full swing takes about
+// half a second.
+constexpr uint32_t kGlideStepMs = 40;
+constexpr int      kGlideStep = 24;
+
+// The colours the modes ask for are soft — amber, sky blue, pale green —
+// and on this backlight soft looks washed out. So each is made deeper on
+// the way: most of what the three channels share (the white in it) is taken
+// out, and what is left turned up until the strongest channel is full.
+// Greys and white stay as they are; they are meant as white.
+constexpr int   kGreyBelow = 40;     // no stronger tint than this: leave it
+constexpr float kTakeWhite = 0.85f;  // how much of the shared white goes
+
+void intensify(uint8_t &r, uint8_t &g, uint8_t &b) {
+    const int lo = r < g ? (r < b ? r : b) : (g < b ? g : b);
+    const int hi = r > g ? (r > b ? r : b) : (g > b ? g : b);
+    if (hi - lo < kGreyBelow) return;
+    const float white = kTakeWhite * static_cast<float>(lo);
+    const float k = 255.0f / (static_cast<float>(hi) - white);
+    auto deepen = [&](uint8_t v) {
+        const float out = (static_cast<float>(v) - white) * k + 0.5f;
+        return static_cast<uint8_t>(out < 0.0f ? 0.0f : out > 255.0f ? 255.0f : out);
+    };
+    r = deepen(r);
+    g = deepen(g);
+    b = deepen(b);
+}
+
+uint8_t toward(uint8_t from, uint8_t to) {
+    if (from < to) return static_cast<uint8_t>(to - from > kGlideStep ? from + kGlideStep : to);
+    return static_cast<uint8_t>(from - to > kGlideStep ? from - kGlideStep : to);
+}
+
 // Character codes of the eight user glyphs.
 enum Glyph : uint8_t {
     kGlyphAe = 0,
@@ -168,19 +201,33 @@ void Screen::cursor(int col, int row) {
     }
 }
 
-void Screen::backlight(uint8_t r, uint8_t g, uint8_t b) {
-    if (r == bl_r_ && g == bl_g_ && b == bl_b_) return;
+void Screen::backlight(uint8_t r, uint8_t g, uint8_t b, bool glide) {
+    intensify(r, g, b);
     bl_r_ = r;
     bl_g_ = g;
     bl_b_ = b;
-    bl_dirty_ = true;
+    if (!glide && (bl_shown_[0] != r || bl_shown_[1] != g || bl_shown_[2] != b)) {
+        bl_shown_[0] = r;
+        bl_shown_[1] = g;
+        bl_shown_[2] = b;
+        bl_dirty_ = true;
+    }
 }
 
 void Screen::flush(int max_cells) {
     if (!present_) return;
 
+    const bool     gliding = bl_shown_[0] != bl_r_ || bl_shown_[1] != bl_g_ || bl_shown_[2] != bl_b_;
+    const uint32_t now = to_ms_since_boot(get_absolute_time());
+    if (gliding && now - bl_step_ms_ >= kGlideStepMs) {
+        bl_step_ms_ = now;
+        bl_shown_[0] = toward(bl_shown_[0], bl_r_);
+        bl_shown_[1] = toward(bl_shown_[1], bl_g_);
+        bl_shown_[2] = toward(bl_shown_[2], bl_b_);
+        bl_dirty_ = true;
+    }
     if (bl_dirty_) {
-        lcd_.set_backlight(bl_r_, bl_g_, bl_b_);
+        lcd_.set_backlight(bl_shown_[0], bl_shown_[1], bl_shown_[2]);
         bl_dirty_ = false;
     }
 

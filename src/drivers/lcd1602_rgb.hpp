@@ -63,6 +63,10 @@ public:
 
     void set_backlight(uint8_t r, uint8_t g, uint8_t b);
 
+    // The three channels exactly as given, whichever chip is fitted — for
+    // finding out from the console whether a 0x2D backlight has colours.
+    void set_backlight_channels(uint8_t r, uint8_t g, uint8_t b);
+
     // Which backlight driver init() found, and where. kNone means the text
     // will appear but nothing will light it.
     enum class Backlight { kNone, kPca9633, kThreeChannel };

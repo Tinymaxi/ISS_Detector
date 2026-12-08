@@ -43,6 +43,12 @@ public:
     // Multiplies everything by v/255 before gamma. Use for fades; the current
     // budget is enforced separately and always.
     void set_master_brightness(uint8_t v) { master_ = v; }
+
+    // Multiplies everything by v/255 *after* gamma, keeping anything lit at
+    // least at the lowest step, so a dimmed picture keeps its faint parts
+    // rather than losing them to the gamma curve.
+    void set_after_gamma(uint8_t v) { after_ = v; }
+    uint8_t after_gamma() const { return after_; }
     void set_current_budget_ma(uint32_t ma) { budget_ma_ = ma; }
 
     // Estimated draw of the last frame actually sent, after any scaling.
@@ -79,12 +85,14 @@ private:
     uint     count_;
     uint32_t budget_ma_;
     uint8_t  master_ = 255;
+    uint8_t  after_ = 255;
     uint32_t last_ma_ = 0;
 
     Rgb     buf_[kMaxPixels] = {};
     uint8_t gamma_[256] = {};
 
     static bool frame_tick(repeating_timer_t *timer);
+    uint8_t     after(uint8_t v) const;
 
     int               dma_ = -1;
     repeating_timer_t timer_{};

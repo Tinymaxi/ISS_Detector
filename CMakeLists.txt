@@ -74,6 +74,7 @@ add_executable(iss_box
     src/app/modes/joke_mode.cpp
     src/app/modes/math_mode.cpp
     src/app/modes/pups_mode.cpp
+    src/app/modes/ring_faces.cpp
     src/app/modes/setup_mode.cpp
     src/app/modes/sky_mode.cpp
     src/app/modes/sleep_mode.cpp

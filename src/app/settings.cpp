@@ -30,7 +30,7 @@ constexpr uint32_t kLength[kVersion + 1] = {0, 272, 288};
 // A saved copy is only accepted at its version's length, and it is read back
 // byte for byte. So anything that moves a field throws away what is saved on
 // every box in use — the WiFi password that was typed in with a knob included.
-// If one of these fires, put the new field in Settings::spare, or on the end
+// If one of these fires, put the new field on the end
 // with a new version and its length added above.
 static_assert(sizeof(Settings) == kLength[kVersion], "the saved settings changed size");
 static_assert(offsetof(Settings, timer_seconds) == 98, "timer_seconds is not in the old padding");
@@ -47,6 +47,7 @@ static_assert(offsetof(Settings, button_lamp) == 276, "button_lamp is not in the
 static_assert(offsetof(Settings, math_level) == 277, "math_level is not in the old spare bytes");
 static_assert(offsetof(Settings, math_stars) == 278, "math_stars is not in the old spare bytes");
 static_assert(offsetof(Settings, last_event_time) == 280, "last_event_time is not in the old spare bytes");
+static_assert(offsetof(Settings, clock_face) == 287, "clock_face is not the old spare byte");
 
 // The two sectors, counted back from the end of flash. The very last two are
 // left alone: the SDK's Bluetooth stack keeps its pairing keys there, and

@@ -34,6 +34,10 @@ constexpr uint32_t kTimeAskMs = 45 * 1000;
 // middle of the breath, which runs from 12 to 200.
 constexpr uint8_t kLampSteady = 100;
 
+// Einstellungen > Knopflicht > bei Benutzung: how long after the last turn
+// or press the lamp stays on.
+constexpr uint32_t kLampIdleMs = 5 * 60 * 1000;
+
 // The night clock comes on after this long untouched, in the hours set for it.
 constexpr uint32_t kNightIdleMs = 60 * 1000;
 
@@ -175,7 +179,7 @@ void App::begin_display() {
     printf("settings: %s\n", had_settings ? "loaded from flash" : "none saved, using defaults");
 
     screen.begin();
-    screen.backlight(255, 170, 60);
+    screen.backlight(255, 170, 60, false);
     screen.center(0, "Die ISS-Box");
     screen.center(1, "Hallo!");
     screen.flush(Screen::kCols * Screen::kRows);
@@ -745,7 +749,7 @@ void App::draw_ringing(uint32_t now_ms) {
         case Ringing::kTimer: {
             screen.line(0, "  Zeit ist um!");
             screen.line(1, "  Knopf = aus");
-            screen.backlight(beat ? 80 : 20, 255, beat ? 120 : 40);
+            screen.backlight(beat ? 80 : 20, 255, beat ? 120 : 40, false);
             digits.colour({40, 255, 80});
             if (beat) {
                 digits.pair(0, 0, true);
@@ -763,7 +767,7 @@ void App::draw_ringing(uint32_t now_ms) {
         case Ringing::kGas: {
             screen.line(0, "  Gas-Alarm!");
             screen.line(1, (elapsed / 2000) % 2 == 0 ? "Fenster öffnen!" : "  Knopf = aus");
-            screen.backlight(255, beat ? 60 : 0, 0);
+            screen.backlight(255, beat ? 60 : 0, 0, false);
             digits.colour({255, 40, 0});
             if (beat) {
                 digits.text("GAS");
@@ -786,7 +790,7 @@ void App::draw_ringing(uint32_t now_ms) {
                 // changing colour with every beat, the LCD flashing along.
                 screen.line(0, " Alles Gute zum");
                 screen.line(1, (elapsed / 2500) % 2 == 0 ? "  Geburtstag!" : "  Knopf = aus");
-                screen.backlight(beat ? 255 : 90, beat ? 255 : 90, beat ? 255 : 90);
+                screen.backlight(beat ? 255 : 90, beat ? 255 : 90, beat ? 255 : 90, false);
                 digits.colour(to_colour(hsv(static_cast<float>((elapsed / 350) * 47 % 360), 1.0f, 1.0f)));
                 if (time.valid()) {
                     const LocalTime t = time.local_now();
@@ -803,7 +807,7 @@ void App::draw_ringing(uint32_t now_ms) {
         default: {
             screen.line(0, SYM_BELL " Guten Morgen!");
             screen.line(1, "  Knopf = aus");
-            screen.backlight(255, beat ? 150 : 60, 0);
+            screen.backlight(255, beat ? 150 : 60, 0, false);
             digits.colour(kAmber);
             if (time.valid() && beat) {
                 const LocalTime t = time.local_now();
@@ -1087,6 +1091,7 @@ void App::run_once() {
     if (m->realtime() || now_ms_ - last_frame_ms_ >= kFrameMs) {
         last_frame_ms_ = now_ms_;
         ring_external_ = false;
+        ring.set_dim(255);  // full every frame; UHR may dim it again
 
         screen.cursor(-1, 0);
         const bool normal = ringing_ == Ringing::kNone && !dark_ && !night_;
@@ -1160,6 +1165,13 @@ void App::run_once() {
         switch (static_cast<ButtonLamp>(settings.get().button_lamp)) {
             case ButtonLamp::kSteady: hw.button.set_lamp_brightness(kLampSteady); break;
             case ButtonLamp::kOff:    hw.button.set_lamp_brightness(0); break;
+            case ButtonLamp::kWhenUsed:
+                if (now_ms_ - last_input_ms_ < kLampIdleMs) {
+                    hw.button.breathe_lamp();
+                } else {
+                    hw.button.set_lamp_brightness(0);
+                }
+                break;
             default:                  hw.button.breathe_lamp(); break;
         }
     }

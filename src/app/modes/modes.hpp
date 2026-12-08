@@ -13,19 +13,43 @@
 
 namespace app {
 
+// --- ring pictures, shared ---------------------------------------------------
+// Pictures more than one mode puts on the ring: UHR can show any of them in
+// place of its hands. In app/modes/ring_faces.cpp.
+
+// The Moon as it looks from here: an arc as long as the part that is lit, on
+// the right while it grows and on the left as it wanes.
+void moon_ring(Ring &ring, const astro::MoonPhase &m);
+
+// The phase's German name, sixteen columns at most: "zunehm. Sichel".
+const char *moon_phase_name(const astro::MoonPhase &m);
+
+// The colour of a CO2 reading: green, yellow from about 800 ppm, orange, red.
+Rgb co2_colour(float ppm);
+
+// CO2 as an arc in that colour, the whole ring 2000 ppm, breathing slowly
+// when the air is good and faster as it gets worse.
+void co2_ring(Ring &ring, uint16_t ppm, int level, uint32_t now_ms);
+
+// A compass with the station on it: twelve o'clock north (in red), a pixel
+// every fifteen degrees, deep blue under the horizon and whiter the higher.
+void compass_ring(Ring &ring, const astro::Look &look, bool pulsing, uint32_t now_ms);
+
 // --- UHR ---------------------------------------------------------------------
 // The home screen. Digits: the time, the hours in one colour and the minutes
 // in another, and the seconds as a dot stepping to and fro along the bottom
-// of them, one dot a second. Ring: an analogue clock — an hour hand, a minute hand and a
-// small white second hand gliding round, with twelve o'clock marked. LCD: the
-// date, and underneath whatever is worth knowing right now.
+// of them, one dot a second. Ring: one of six faces, chosen with the knob —
+// the clock's hands, a sundial, the Moon, the air, warmth and humidity, or
+// where the ISS is. LCD: the date, and underneath what the ring is showing,
+// with anything urgent (a timer, the air) in between.
 //   Button       the next set of colours; see app/clock_themes.hpp
-//   Knob press   says the full date
+//   Knob press   the next face for the ring; remembered
+// (ClockFace is in app/clock_themes.hpp, where the console can see it.)
 class ClockMode final : public Mode {
 public:
     using Mode::Mode;
     const char *title() const override { return "UHR"; }
-    Colour      backlight() const override { return {255, 170, 60}; }
+    Colour      backlight() const override;  // follows the ring's face
     void        handle(const Input &in) override;
     void        draw(uint32_t now_ms) override;
 
@@ -35,6 +59,17 @@ public:
     void draw_digits(uint32_t now_ms, bool steady_colon = false);
 
 private:
+    // The bottom line's choices, worked out each frame: the face's own lines
+    // and anything urgent, taken in turn.
+    static constexpr int kInfoMax = 10;
+    using Info = char[48];
+    void face_info(Info *info, int &n, uint32_t now_ms);
+    void clock_info(Info *info, int &n, uint32_t now_ms);
+
+    void draw_hands(const LocalTime &t, uint32_t ms, uint32_t now_ms);
+    void draw_sundial(const LocalTime &t);
+    void draw_warmth(uint32_t now_ms);
+
     ClockLook look_;  // this frame's colours; a member because it is too big for the stack
 };
 
@@ -226,7 +261,8 @@ private:
     bool press_hint(uint32_t now_ms) const;   // time to say so on the LCD
     void problem_text(char *out, size_t len, int shown_answer, bool blink_off) const;
     void marks_text(char *out, size_t len) const;
-    void draw_dots(uint32_t now_ms, int counted, bool rainbow);
+    void draw_dots(uint32_t now_ms, int counted, bool answered);
+    Rgb  answer_colour(uint32_t now_ms, int k) const;  // a dot once answered
     void draw_idle_dots(uint32_t now_ms, int n);
 
     State    state_ = State::kIdle;

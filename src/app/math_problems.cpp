@@ -117,7 +117,7 @@ Problem make_problem(int level, uint32_t &state, const Problem *recent, int rece
     return p;
 }
 
-int ring_position(const Problem &p, int k) { return p.kind == Kind::kPlus && k >= p.a ? k + 1 : k; }
+int ring_position(const Problem &, int k) { return k; }
 
 }  // namespace maths
 }  // namespace app

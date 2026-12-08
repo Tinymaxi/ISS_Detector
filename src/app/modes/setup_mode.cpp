@@ -16,6 +16,7 @@ enum Item {
     kItemVolume,
     kItemNight,
     kItemLamp,
+    kItemRingLight,
     kItemGas,
     kItemRing,
     kItemClock,
@@ -28,7 +29,7 @@ enum Item {
 
 constexpr const char *kItemNames[kItemCount] = {
     "WLAN",        "WLAN-Funk", "Standort", "Zeitzone", "ISS-Alarm", "Ton", "Nachtuhr", "Knopflicht",
-    "Gasalarm",
+    "Uhr-Ring",    "Gasalarm",
     "Ring ausrichten", "Uhr stellen", "Geburtstag", "ISS-Demo", "Info", "Zurück",
 };
 
@@ -74,9 +75,10 @@ constexpr int kMinPasswordLength = 8;
 
 const char *lamp_word(uint8_t v) {
     switch (static_cast<ButtonLamp>(v)) {
-        case ButtonLamp::kSteady: return "leuchtet ruhig";
-        case ButtonLamp::kOff:    return "aus";
-        default:                  return "atmet";
+        case ButtonLamp::kSteady:   return "leuchtet ruhig";
+        case ButtonLamp::kOff:      return "aus";
+        case ButtonLamp::kWhenUsed: return "bei Benutzung";
+        default:                    return "atmet";
     }
 }
 
@@ -317,9 +319,20 @@ void SetupMode::activate(int item) {
             break;
 
         case kItemLamp:
-            // Three choices, stepped round like the ISS alarm's; the lamp
+            // Four choices, stepped round like the ISS alarm's; the lamp
             // shows each straight away.
-            cfg.button_lamp = static_cast<uint8_t>((cfg.button_lamp + 1) % kButtonLampChoices);
+            for (int i = 0; i < kButtonLampChoices; i++) {
+                if (static_cast<uint8_t>(kButtonLampOrder[i]) == cfg.button_lamp) {
+                    cfg.button_lamp = static_cast<uint8_t>(kButtonLampOrder[(i + 1) % kButtonLampChoices]);
+                    break;
+                }
+            }
+            app_.settings.save();
+            break;
+
+        case kItemRingLight:
+            // Full, dimmed, faint; UHR's ring shows each on leaving the menu.
+            cfg.flags = with_clock_ring_dim(cfg.flags, (clock_ring_dim(cfg.flags) + 1) % kClockRingDimChoices);
             app_.settings.save();
             break;
 
@@ -865,6 +878,11 @@ void SetupMode::menu_value(int item, char *out, size_t len) const {
         case kItemLamp:
             snprintf(out, len, "%s", lamp_word(cfg.button_lamp));
             break;
+        case kItemRingLight: {
+            static const char *const kWords[kClockRingDimChoices] = {"hell", "gedämpft", "schwach"};
+            snprintf(out, len, "%s", kWords[clock_ring_dim(cfg.flags)]);
+            break;
+        }
         case kItemGas:
             snprintf(out, len, "%s", (cfg.flags & kFlagGasAlarmOff) != 0 ? "aus" : "an");
             break;

@@ -1,5 +1,7 @@
 #include "drivers/lcd1602_rgb.hpp"
 
+#include <cmath>
+
 #include <cstring>
 
 #include "pico/stdlib.h"
@@ -38,10 +40,9 @@ constexpr uint8_t kRegLedOut = 0x08;
 
 // The later module (0x2D): three PWM registers, red first, and no wake-up —
 // it comes out of reset already running. Register order verified against
-// DFRobot's own DFRobot_RGBLCD1602 library, which also names register 1 as
-// the one channel of the modules whose backlight is a single white LED — as
-// it is on the module in this box, whose datasheet shows the controller
-// driving "LED BACKLIGHT" from one channel.
+// DFRobot's own DFRobot_RGBLCD1602 library. Its datasheet suggests a single
+// white LED on register 1, but the module in this box lights red, green and
+// blue on registers 1, 2 and 3 (tried by eye, December 2026).
 constexpr uint8_t kAltRgbAddr = 0x2D;
 constexpr uint8_t kAltRegRed = 0x01;
 constexpr uint8_t kAltRegGreen = 0x02;
@@ -51,6 +52,27 @@ constexpr uint8_t kAltRegBlue = 0x03;
 // through, the rest it ignores whole, at any bus speed. So each register is
 // sent until it is acknowledged, up to this many times.
 constexpr int kAltTries = 12;
+
+// The 0x2D backlight's colour curves (see set_backlight): what is sent is
+// 255 * (wanted / 255) ^ curve. Green's is fitted to what was seen on the
+// box — half green with full red should be orange, and orange is about 15;
+// red and blue have not been measured and get a gentler one.
+constexpr float kRedCurve = 2.0f;
+constexpr float kGreenCurve = 4.1f;
+constexpr float kBlueCurve = 2.0f;
+
+uint8_t curve(uint8_t v, float power) {
+    if (v == 0) return 0;
+    const float out = 255.0f * powf(static_cast<float>(v) / 255.0f, power) + 0.5f;
+    return static_cast<uint8_t>(out < 1.0f ? 1.0f : out > 255.0f ? 255.0f : out);
+}
+
+// White and greys are meant as white, so they are not bent.
+bool grey(uint8_t r, uint8_t g, uint8_t b) {
+    const int lo = r < g ? (r < b ? r : b) : (g < b ? g : b);
+    const int hi = r > g ? (r > b ? r : b) : (g > b ? g : b);
+    return hi - lo < 40;
+}
 
 }  // namespace
 
@@ -184,18 +206,36 @@ void Lcd1602Rgb::set_backlight(uint8_t r, uint8_t g, uint8_t b) {
             backlight_acked_ = set_reg(kRegRed, r) & set_reg(kRegGreen, g) & set_reg(kRegBlue, b);
             break;
         case Backlight::kThreeChannel: {
-            // A white backlight on one channel: it can be brighter or dimmer,
-            // not another colour. It takes the brightest of the three, and all
-            // three registers get it, so a module that does have RGB LEDs
-            // shows white rather than one stray colour.
-            const uint8_t level = r > g ? (r > b ? r : b) : (g > b ? g : b);
-            backlight_acked_ = set_reg(kAltRegRed, level) & set_reg(kAltRegGreen, level) &
-                               set_reg(kAltRegBlue, level);
+            // An RGB backlight too, red, green and blue in that order, as
+            // tried on the box in December 2026 (it was taken for one white
+            // LED before that, and every colour sent as a brightness). Its
+            // green is far stronger than its red: red 255 with green 40 looks
+            // yellow, with green 15 orange and with green 4 still red. So a
+            // colour is bent on the way to match the eye; greys and white
+            // are sent as they are.
+            uint8_t cr = r, cg = g, cb = b;
+            if (!grey(r, g, b)) {
+                cr = curve(r, kRedCurve);
+                cg = curve(g, kGreenCurve);
+                cb = curve(b, kBlueCurve);
+            }
+            backlight_acked_ = set_reg(kAltRegRed, cr) & set_reg(kAltRegGreen, cg) & set_reg(kAltRegBlue, cb);
             break;
         }
         case Backlight::kNone:
             backlight_acked_ = false;
             break;  // nothing answered; writing into the dark helps nobody
+    }
+}
+
+void Lcd1602Rgb::set_backlight_channels(uint8_t r, uint8_t g, uint8_t b) {
+    sent_[0] = r;
+    sent_[1] = g;
+    sent_[2] = b;
+    if (backlight_ == Backlight::kThreeChannel) {
+        backlight_acked_ = set_reg(kAltRegRed, r) & set_reg(kAltRegGreen, g) & set_reg(kAltRegBlue, b);
+    } else if (backlight_ == Backlight::kPca9633) {
+        backlight_acked_ = set_reg(kRegRed, r) & set_reg(kRegGreen, g) & set_reg(kRegBlue, b);
     }
 }
 

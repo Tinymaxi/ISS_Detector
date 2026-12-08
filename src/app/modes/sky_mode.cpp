@@ -6,8 +6,6 @@
 namespace app {
 namespace {
 
-constexpr Rgb kMoonlight{0.75f, 0.72f, 0.55f};
-constexpr Rgb kMoonDark{0.04f, 0.06f, 0.22f};  // the unlit side, just visible
 constexpr Rgb kDay{0.70f, 0.50f, 0.0f};
 constexpr Rgb kDawn{1.0f, 0.25f, 0.0f};
 constexpr Rgb kNight{0.0f, 0.04f, 0.22f};
@@ -15,28 +13,6 @@ constexpr Rgb kNight{0.0f, 0.04f, 0.22f};
 constexpr Colour kMoonDigits{200, 200, 255};
 constexpr Colour kSunriseDigits{255, 200, 0};
 constexpr Colour kSunsetDigits{255, 90, 0};
-
-// German names for the phase, sixteen columns at most.
-const char *phase_name(const astro::MoonPhase &m) {
-    const double lit = m.illuminated;
-    if (lit < 0.03) return "Neumond";
-    if (lit > 0.97) return "Vollmond";
-    if (m.waxing) {
-        if (lit < 0.40) return "zunehm. Sichel";
-        if (lit < 0.60) return "Erstes Viertel";
-        return "zunehmender Mond";
-    }
-    if (lit < 0.40) return "abnehm. Sichel";
-    if (lit < 0.60) return "Letztes Viertel";
-    return "abnehmender Mond";
-}
-
-// Circular distance between two ring positions, 0 to 12.
-float ring_distance(float a, float b) {
-    float d = fabsf(a - b);
-    d = fmodf(d, static_cast<float>(Ring::kCount));
-    return d > Ring::kCount / 2.0f ? Ring::kCount - d : d;
-}
 
 }  // namespace
 
@@ -74,7 +50,7 @@ void SkyMode::draw_moon(uint32_t now_ms) {
     Ring                   &ring = app_.ring;
     const astro::MoonPhase &m = app_.sky.moon();
 
-    lcd.line(0, phase_name(m));
+    lcd.line(0, moon_phase_name(m));
     const int days = static_cast<int>(m.days_to_full + 0.5);
     if (m.days_to_full < 0.5 || m.days_to_full > 29.0) {
         lcd.line(1, "Heute Vollmond!");
@@ -88,15 +64,7 @@ void SkyMode::draw_moon(uint32_t now_ms) {
     digits.colour(kMoonDigits);
     digits.number(m.days_to_full > 29.0 ? 0 : days);
 
-    // The Moon as it looks from here: an arc of the ring as long as the part
-    // that is lit, on the right while it grows and the left as it wanes.
-    const float lit = static_cast<float>(m.illuminated) * Ring::kCount;
-    const float centre = m.waxing ? 6.0f : 18.0f;
-    for (int i = 0; i < Ring::kCount; i++) {
-        const float cover = lit / 2.0f - ring_distance(static_cast<float>(i), centre) + 0.5f;
-        const float k = cover <= 0.0f ? 0.0f : cover >= 1.0f ? 1.0f : cover;
-        ring.set(i, mix(kMoonDark, kMoonlight, k));
-    }
+    moon_ring(ring, m);
 }
 
 void SkyMode::draw_sun(uint32_t now_ms) {

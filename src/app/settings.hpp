@@ -48,17 +48,32 @@ inline bool in_night_hours(int hour, int from, int to) {
 // Settings::button_lamp: what the big button's lamp does while nothing in
 // particular calls for it. Zero is the breathing it always had. The game,
 // and anything ringing, light it their own way whatever this says.
+// kWhenUsed breathes too, but goes out once nobody has turned or pressed
+// anything for five minutes, and comes back with the next touch.
 enum class ButtonLamp : uint8_t {
     kBreathe = 0,
     kSteady = 1,
     kOff = 2,
+    kWhenUsed = 3,
 };
-constexpr int kButtonLampChoices = 3;
+constexpr int kButtonLampChoices = 4;
+
+// The order the menu steps through them: on, on, while used, off.
+constexpr ButtonLamp kButtonLampOrder[kButtonLampChoices] = {
+    ButtonLamp::kBreathe, ButtonLamp::kSteady, ButtonLamp::kWhenUsed, ButtonLamp::kOff};
 
 // Settings::flags.
 constexpr uint8_t kFlagDiscoSound = 1u << 0;   // the disco plays its beat
 constexpr uint8_t kFlagGasAlarmOff = 1u << 1;  // the gas watch keeps quiet
 constexpr uint8_t kFlagWifiOff = 1u << 2;      // the WiFi radio is switched off
+// Two bits for how bright the ring is in UHR: 0 full, 1 dimmed, 2 faint.
+constexpr int     kClockRingDimShift = 3;
+constexpr uint8_t kClockRingDimMask = 3u << kClockRingDimShift;
+constexpr int     kClockRingDimChoices = 3;
+inline int        clock_ring_dim(uint8_t flags) { return ((flags & kClockRingDimMask) >> kClockRingDimShift) % kClockRingDimChoices; }
+inline uint8_t    with_clock_ring_dim(uint8_t flags, int dim) {
+    return static_cast<uint8_t>((flags & ~kClockRingDimMask) | ((dim << kClockRingDimShift) & kClockRingDimMask));
+}
 
 // Settings::timer_seconds.
 constexpr uint16_t kTimerUnset = 0;          // never set: start at five minutes
@@ -157,9 +172,10 @@ struct Settings {
     // App::begin() moves an older choice to the same level in the new list.
     uint8_t math_levels_v2;
 
-    // Room for later settings, saved as zero, so a setting that means "off"
-    // or "as before" at zero can go here without another version.
-    uint8_t spare[1];
+    // What the ring shows in UHR (app::ClockFace). It was the last spare
+    // byte, so zero, the clock hands, is what a box that never chose has.
+    // Anything later goes on the end with a new version.
+    uint8_t clock_face;
 };
 
 // Settings::last_event. Zero, on a box that has never recorded one, is none.

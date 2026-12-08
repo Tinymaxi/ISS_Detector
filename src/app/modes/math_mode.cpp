@@ -25,8 +25,28 @@ constexpr uint32_t kGoneFadeMs = 700;     // ...then puts out the ones taken awa
 // counted at half, counted ones at full and whitened, which tells them apart
 // even in daylight.
 constexpr float kDotLevel = 0.5f;
-constexpr Rgb   kFirst{0.0f, 0.25f, 1.0f};      // a sum's first number, every other group: blue
-constexpr Rgb   kSecond{1.0f, 0.45f, 0.0f};     // its second, the groups between: orange
+constexpr Rgb   kFirst{0.0f, 0.25f, 1.0f};      // a sum's first number: blue
+constexpr Rgb   kSecond{1.0f, 0.45f, 0.0f};     // its second: orange
+
+// The colours an answer is shown in: strong ones, in an order where any two
+// next to each other are far apart on the colour wheel. Each sum starts
+// somewhere else in the list, so that one answer does not look like the last.
+constexpr Rgb kPalette[] = {
+    {1.0f, 0.38f, 0.0f},   // orange
+    {0.55f, 0.0f, 1.0f},   // purple
+    {0.0f, 1.0f, 0.55f},   // turquoise
+    {1.0f, 0.0f, 0.45f},   // raspberry
+    {0.45f, 1.0f, 0.0f},   // lime
+    {0.0f, 0.45f, 1.0f},   // sky blue
+    {1.0f, 0.78f, 0.0f},   // gold
+    {1.0f, 0.0f, 1.0f},    // magenta
+};
+constexpr int kPaletteCount = sizeof(kPalette) / sizeof(kPalette[0]);
+
+// How an answer breathes: slowly, and only a little, so that it can be
+// looked at in peace. Full is 1; the low point of a breath is kBreathLow.
+constexpr uint32_t kBreathMs = 2600;
+constexpr float    kBreathLow = 0.80f;
 constexpr Rgb   kGone{0.32f, 0.0f, 0.0f};       // taken away: a dim red
 constexpr Rgb   kBeyond{0.55f, 0.55f, 0.55f};   // counted, but no dot to count
 
@@ -323,8 +343,43 @@ void MathMode::marks_text(char *out, size_t len) const {
 }
 
 // The sum on the ring: its dots at half brightness, and the first `counted`
-// things counted lit up — whitened, or for a right answer in a rainbow.
-void MathMode::draw_dots(uint32_t now_ms, int counted, bool rainbow) {
+// things counted lit up, whitened. Once `answered`, every dot at full
+// brightness in its own colour and nothing moving, so that the groups can be
+// looked at and counted.
+// The k-th dot of an answer. A sum: the first number steady and what is
+// added breathing gently. A take-away: what is left steady and what was taken
+// away breathing faintly, on its way out. A times or a share-out: a slow
+// ripple from group to group, each in a colour of its own.
+Rgb MathMode::answer_colour(uint32_t now_ms, int k) const {
+    const maths::Problem &p = problem_;
+    // Where this sum starts in the palette: the same all the while it is up.
+    const int   start = (p.a * 7 + p.b * 3 + static_cast<int>(p.kind)) % kPaletteCount;
+    const float breath = anim::phase(now_ms, kBreathMs);
+    auto        level = [](float swell) { return kBreathLow + (1.0f - kBreathLow) * swell; };
+
+    switch (p.kind) {
+        case Kind::kPlus: {
+            const Rgb first = kPalette[start];
+            const Rgb second = kPalette[(start + 3) % kPaletteCount];
+            return k < p.a ? first : second.scaled(level(anim::swell(breath)));
+        }
+        case Kind::kMinus: {
+            const Rgb left = kPalette[start];
+            if (k < p.answer) return left;
+            // The ones taken away: a dim glow of the same colour, rising and
+            // falling, there and not quite there.
+            return left.scaled(0.18f + 0.22f * anim::swell(breath));
+        }
+        default: {
+            const int groups = p.kind == Kind::kTimes ? p.a : p.b;
+            const int g = p.group(k);
+            const Rgb c = kPalette[(start + g) % kPaletteCount];
+            return c.scaled(level(anim::swell(breath - static_cast<float>(g) / static_cast<float>(groups))));
+        }
+    }
+}
+
+void MathMode::draw_dots(uint32_t now_ms, int counted, bool answered) {
     Ring                 &ring = app_.ring;
     const maths::Problem &p = problem_;
     const int             n = p.dots();
@@ -342,19 +397,13 @@ void MathMode::draw_dots(uint32_t now_ms, int counted, bool rainbow) {
         if (k >= n) {
             c = kBeyond;  // counted past the last dot
         } else {
-            const int  group = p.group(k);
-            const bool grouped = p.kind == Kind::kTimes || p.kind == Kind::kDivide;
-            const Rgb  base = group % 2 == 0 ? kFirst : kSecond;
+            const Rgb  base = k < p.a || p.kind != Kind::kPlus ? kFirst : kSecond;
             const bool taken = p.kind == Kind::kMinus && k >= p.answer;
-            if (k < counted) {
+            if (answered) {
+                c = answer_colour(now_ms, k);
+            } else if (k < counted) {
                 if (taken) {
                     c = kBeyond;  // counting the ones that were taken away
-                } else if (rainbow) {
-                    // A times or a share keeps its groups: a colour each,
-                    // turning together, so that "three fours" can be seen.
-                    const float hue = grouped ? static_cast<float>(group) * 0.17f
-                                              : static_cast<float>(k) / Ring::kCount;
-                    c = anim::hue_rgb(hue + anim::phase(now_ms, 1200), 1.0f);
                 } else {
                     c = whiten(base);
                 }
@@ -472,7 +521,7 @@ void MathMode::draw(uint32_t now_ms) {
                 snprintf(d, sizeof d, "=%3d", n);
                 digits.text(d);
             }
-            draw_dots(now_ms, n, false);
+            draw_dots(now_ms, n, all);  // counted out: then steady, as for a right answer
             break;
         }
 

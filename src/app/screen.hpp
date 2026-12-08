@@ -52,6 +52,7 @@ public:
     // It does not change what the screen thinks it last sent, so the running
     // box does not resend its own value over it until that changes.
     void backlight_test(uint8_t level) { lcd_.set_backlight(level, level, level); }
+    void backlight_channels_test(uint8_t r, uint8_t g, uint8_t b) { lcd_.set_backlight_channels(r, g, b); }
 
     // Replaces a whole row, padding with spaces.
     void line(int row, const char *utf8);
@@ -69,7 +70,10 @@ public:
     void cursor(int col, int row);
 
     // Backlight colour. Sent only when it changes.
-    void backlight(uint8_t r, uint8_t g, uint8_t b);
+    // The backlight's colour. It glides there over about half a second, so
+    // that going from one mode to the next is a fade, not a jump; `glide`
+    // false goes there at once, for anything that flashes.
+    void backlight(uint8_t r, uint8_t g, uint8_t b, bool glide = true);
 
     // Sends up to `max_cells` changed characters. Call every loop.
     void flush(int max_cells = 6);
@@ -99,8 +103,10 @@ private:
     int  cursor_shown_col_ = -1, cursor_shown_row_ = 0;
     bool cursor_dirty_ = false;
 
-    uint8_t bl_r_ = 0, bl_g_ = 0, bl_b_ = 0;
-    bool    bl_dirty_ = false;
+    uint8_t  bl_r_ = 0, bl_g_ = 0, bl_b_ = 0;  // where the backlight is going
+    uint8_t  bl_shown_[3] = {0, 0, 0};          // and where it is
+    bool     bl_dirty_ = false;                 // to be sent again even if unchanged
+    uint32_t bl_step_ms_ = 0;
 
     absolute_time_t next_probe_{};
 };

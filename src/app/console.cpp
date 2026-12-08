@@ -35,6 +35,9 @@ void print_help() {
         "  mode <name>           uhr iss himmel luft pups spiel rechnen witze disco\n"
         "                        wecker timer schlaf setup\n"
         "  theme [n]             the clock's colours: list them, or choose one\n"
+        "  face [n]              what the clock's ring shows: list them, or choose one\n"
+        "  ringdim <0-2>         the clock's ring: full, dimmed, faint\n"
+        "  lamp <0-3>            the button's lamp: breathes, steady, off, out after 5 idle min\n"
         "\n"
         "  wifi <ssid> [pass]    join a network and remember it     wifi off   forget it\n"
         "  radio <on|off>        switch the WiFi on or off, as in the settings\n"
@@ -61,6 +64,7 @@ void print_help() {
         "  i2c f <addr> <b> ...  send the bytes whatever the device answers\n"
         "  i2c speed <us> / stretch <us>   the bus's quarter clock, and its wait for a held clock\n"
         "  light <0-255>         set the LCD's backlight straight away (a test)\n"
+        "  lcdrgb <r> <g> <b>    the backlight's three channels, each as given (a test)\n"
         "  nightdim [n]          the night digits lit one frame in n: 1 (the default) is\n"
         "                        steady; higher is dimmer but flickers (1-32)\n"
         "\n"
@@ -185,14 +189,15 @@ void Console::print_status() {
     } else {
         snprintf(night_hours, sizeof(night_hours), "off");
     }
-    printf("clock    colours %d of %d, %s; lights %s; night clock %s\n",
-           cfg.clock_theme % clock_theme_count() + 1, clock_theme_count(),
+    printf("clock    ring %s; colours %d of %d, %s; lights %s; night clock %s\n",
+           clock_face_name(cfg.clock_face), cfg.clock_theme % clock_theme_count() + 1, clock_theme_count(),
            clock_theme_name(cfg.clock_theme),
            app_.peeking() ? "OUT (showing the time)" : app_.dark() ? "OUT" : app_.night() ? "NIGHT CLOCK" : "on",
            night_hours);
     printf("disco    sound %s\n", (cfg.flags & kFlagDiscoSound) ? "on" : "off");
     {
-        static const char *const kLamp[kButtonLampChoices] = {"breathes", "glows steadily", "off"};
+        static const char *const kLamp[kButtonLampChoices] = {"breathes", "glows steadily", "off",
+                                                              "breathes, out after 5 idle minutes"};
         printf("button   lamp %s, now at %u\n", kLamp[cfg.button_lamp % kButtonLampChoices],
                app_.button_lamp_level());
     }
@@ -405,6 +410,37 @@ void Console::execute(char *line) {
         } else {
             app_.enter_night(true);
         }
+    } else if (!strcmp(cmd, "lamp") && a1) {
+        const int n = atoi(a1);
+        if (n >= 0 && n < kButtonLampChoices) {
+            cfg.button_lamp = static_cast<uint8_t>(n);
+            app_.settings.save();
+        }
+        printf("button lamp %d (0 breathes, 1 steady, 2 off, 3 out after 5 idle minutes)\n", cfg.button_lamp);
+    } else if (!strcmp(cmd, "ringdim") && a1) {
+        const int n = atoi(a1);
+        if (n >= 0 && n < kClockRingDimChoices) {
+            cfg.flags = with_clock_ring_dim(cfg.flags, n);
+            app_.settings.save();
+        }
+        printf("clock ring brightness %d (0 full, 1 dimmed, 2 faint)\n", clock_ring_dim(cfg.flags));
+    } else if (!strcmp(cmd, "face")) {
+        const int count = static_cast<int>(ClockFace::kCount);
+        if (a1) {
+            const int n = atoi(a1);
+            if (n >= 1 && n <= count) {
+                cfg.clock_face = static_cast<uint8_t>(n - 1);
+                app_.save_settings_soon();
+                printf("clock ring: %s\n", clock_face_name(cfg.clock_face));
+            } else {
+                printf("there are %d; 'face' lists them\n", count);
+            }
+        } else {
+            for (int i = 0; i < count; i++) {
+                printf("  %d  %s%s\n", i + 1, clock_face_name(i),
+                       i == cfg.clock_face % count ? "   <- now" : "");
+            }
+        }
     } else if (!strcmp(cmd, "theme")) {
         if (a1) {
             const int n = atoi(a1);
@@ -448,6 +484,11 @@ void Console::execute(char *line) {
     } else if (!strcmp(cmd, "light") && a1) {
         app_.screen.backlight_test(static_cast<uint8_t>(atoi(a1)));
         printf("lcd light %d: %s\n", atoi(a1),
+               app_.screen.lcd().backlight_acked() ? "taken" : "NOT TAKEN");
+    } else if (!strcmp(cmd, "lcdrgb") && a1 && a2 && a3) {
+        app_.screen.backlight_channels_test(static_cast<uint8_t>(atoi(a1)), static_cast<uint8_t>(atoi(a2)),
+                                            static_cast<uint8_t>(atoi(a3)));
+        printf("lcd channels %d %d %d: %s\n", atoi(a1), atoi(a2), atoi(a3),
                app_.screen.lcd().backlight_acked() ? "taken" : "NOT TAKEN");
     } else if (!strcmp(cmd, "radio") && a1) {
         app_.network.set_enabled(strcmp(a1, "off") != 0);

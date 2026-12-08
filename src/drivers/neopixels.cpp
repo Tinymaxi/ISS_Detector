@@ -134,6 +134,12 @@ void NeoPixels::stop_frames() {
     sleep_us(300);  // let the last frame latch before anything else is sent
 }
 
+uint8_t NeoPixels::after(uint8_t v) const {
+    if (after_ == 255 || v == 0) return v;
+    const uint32_t scaled = static_cast<uint32_t>(v) * after_ / 255;
+    return static_cast<uint8_t>(scaled == 0 ? 1 : scaled);
+}
+
 void NeoPixels::show() {
     if (pio_ == nullptr || frames_running_) return;
 
@@ -143,9 +149,9 @@ void NeoPixels::show() {
     float   total_ma = kQuiescentMaPerPixel * static_cast<float>(count_);
 
     for (uint i = 0; i < count_; i++) {
-        const uint8_t r = gamma_[buf_[i].r * master_ / 255];
-        const uint8_t g = gamma_[buf_[i].g * master_ / 255];
-        const uint8_t b = gamma_[buf_[i].b * master_ / 255];
+        const uint8_t r = after(gamma_[buf_[i].r * master_ / 255]);
+        const uint8_t g = after(gamma_[buf_[i].g * master_ / 255]);
+        const uint8_t b = after(gamma_[buf_[i].b * master_ / 255]);
         out[i][0] = r;
         out[i][1] = g;
         out[i][2] = b;

@@ -14,6 +14,12 @@ void Ring::clear() {
     for (Rgb &c : buf_) c = Rgb{};
 }
 
+void Ring::set_dim(uint8_t level) {
+    if (level == pixels_.after_gamma()) return;
+    pixels_.set_after_gamma(level);
+    have_last_ = false;  // send the frame again at the new level
+}
+
 void Ring::fill(const Rgb &c) {
     for (Rgb &p : buf_) p = c;
 }

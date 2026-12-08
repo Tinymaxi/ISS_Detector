@@ -66,4 +66,10 @@ bool clock_theme_animated(int index);
 // minute hand stands, 0 up to 60, which only the colour clock reads.
 void clock_theme_look(int index, uint32_t now_ms, float minute, ClockLook &look);
 
+// What the ring shows in UHR, saved as Settings::clock_face: the clock's
+// hands, a sundial, the Moon, the air, warmth and humidity, or the ISS. The
+// colours above are for the hands; the other faces have colours of their own.
+enum class ClockFace : uint8_t { kClock, kSun, kMoon, kAir, kWarmth, kIss, kCount };
+const char *clock_face_name(int face);  // in app/modes/clock_mode.cpp
+
 }  // namespace app

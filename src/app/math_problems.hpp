@@ -68,8 +68,9 @@ Problem make_problem(int level, uint32_t &state, const Problem *recent = nullptr
 // Where the k-th thing counted (from 0) sits on the ring, counting from
 // twelve o'clock clockwise: the dots in the order they are counted, and after
 // the last of them the empty pixels beyond, for a count that has gone too
-// far. A sum's second number starts one pixel after its first, so the two can
-// be told apart; a take-away has the dots that are taken away last.
+// far. The two numbers of a sum follow on without a gap — their colours tell
+// them apart, and a dark pixel among lit ones looked like a broken LED; a
+// take-away has the dots that are taken away last.
 int ring_position(const Problem &p, int k);
 
 }  // namespace maths

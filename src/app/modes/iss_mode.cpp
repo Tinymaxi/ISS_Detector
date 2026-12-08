@@ -118,26 +118,7 @@ void IssMode::draw_compass(const astro::Look &look, bool pulsing, uint32_t now_m
     Ring &ring = app_.ring;
     ring.clear();
 
-    ring.add(0, {0.30f, 0.0f, 0.0f});  // north, in red like a compass needle
-    for (int q = 1; q < 4; q++) ring.add(q * 6, {0.0f, 0.03f, 0.19f});
-
-    const float el = static_cast<float>(look.el_deg);
-    Rgb         c;
-    if (el < 0.0f) {
-        const float k = clamp01((el + 90.0f) / 90.0f);
-        c = {0.0f, 0.10f * k, 0.30f + 0.45f * k};
-    } else {
-        c = mix({0.10f, 0.55f, 1.0f}, {1.0f, 1.0f, 1.0f}, clamp01(el / 65.0f));
-    }
-
-    const float level = pulsing ? 0.78f + 0.22f * sinf(static_cast<float>(now_ms) / 160.0f) : 1.0f;
-    const float pos = static_cast<float>(look.az_deg) / 15.0f;
-    ring.dot(pos, c.scaled(level));
-    if (el > 0.0f) {
-        // A soft halo either side once it is actually in the sky.
-        ring.dot(pos - 1.0f, c.scaled(0.30f));
-        ring.dot(pos + 1.0f, c.scaled(0.30f));
-    }
+    compass_ring(ring, look, pulsing, now_ms);
 }
 
 void IssMode::draw_countdown(uint32_t now_ms) {
