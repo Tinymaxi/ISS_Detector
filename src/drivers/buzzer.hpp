@@ -71,6 +71,15 @@ private:
     void stop_tone();
     void begin_note(size_t index);
 
+    // A hardware timer that silences the note at its end even if update()
+    // is late — the WiFi chip can hold the main loop up for seconds while it
+    // looks for a network, and a click that started just before would
+    // otherwise whistle on all that time.
+    void        arm_silence(absolute_time_t at);
+    void        disarm_silence();
+    static int64_t on_silence(alarm_id_t id, void *self);
+    alarm_id_t  silence_ = 0;
+
     uint  gpio_;
     uint  slice_ = 0;
     uint  channel_ = 0;

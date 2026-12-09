@@ -47,8 +47,8 @@ public:
     // left dark — 8:05, not 08:05.
     void pair(int left, int right, bool colon);
 
-    // A time of day, hours:minutes, with the leading zero of the minutes left
-    // dark as well as that of the hours: 9: 5, not 09:05.
+    // A time of day, hours:minutes. The minutes keep both digits, the hours'
+    // leading zero is left dark: 20:04, 9:05.
     void clock(int hours, int minutes, bool colon);
 
     // Up to four characters. Digits, a useful subset of letters, space, '-',

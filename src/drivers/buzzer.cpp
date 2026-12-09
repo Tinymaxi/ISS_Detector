@@ -25,6 +25,11 @@ constexpr uint32_t NOTE_D7 = 2349, NOTE_E7 = 2637, NOTE_F7 = 2794;
 // Without it, two identical notes in a row merge into one long tone.
 constexpr float kArticulation = 0.85f;
 
+// A sliding note hands over to the next one without a gap, so its safety
+// stop comes a little after its end: an on-time update() starts the next
+// note before then.
+constexpr uint32_t kGlideGraceUs = 30000;
+
 // How often a sliding note is retuned. Fast enough to hear a sweep rather
 // than a staircase, slow enough not to spend the main loop on PWM maths.
 constexpr uint32_t kGlideStepUs = 4000;
@@ -89,6 +94,24 @@ void Buzzer::stop_tone() {
     tone_on_ = false;
 }
 
+int64_t Buzzer::on_silence(alarm_id_t, void *self) {
+    Buzzer *b = static_cast<Buzzer *>(self);
+    pwm_set_chan_level(b->slice_, b->channel_, 0);
+    b->silence_ = 0;
+    return 0;  // once
+}
+
+void Buzzer::arm_silence(absolute_time_t at) {
+    disarm_silence();
+    const alarm_id_t id = add_alarm_at(at, &Buzzer::on_silence, this, true);
+    silence_ = id > 0 ? id : 0;
+}
+
+void Buzzer::disarm_silence() {
+    if (silence_ > 0) cancel_alarm(silence_);
+    silence_ = 0;
+}
+
 void Buzzer::begin_note(size_t index) {
     const Note &n = melody_[index];
     const uint32_t slot_us = static_cast<uint32_t>(n.duration_ms) * 1000u;
@@ -101,6 +124,11 @@ void Buzzer::begin_note(size_t index) {
     tone_end_ = make_timeout_time_us(sounding_us_);
     next_glide_ = make_timeout_time_us(kGlideStepUs);
     start_tone(n.freq_hz);
+    if (n.freq_hz != 0) {
+        arm_silence(glides ? make_timeout_time_us(slot_us + kGlideGraceUs) : tone_end_);
+    } else {
+        disarm_silence();
+    }
 }
 
 void Buzzer::set_master_volume(float v) { master_ = clamp01(v); }
@@ -123,6 +151,7 @@ void Buzzer::beep(uint16_t freq_hz, uint16_t duration_ms, float volume) {
 }
 
 void Buzzer::stop() {
+    disarm_silence();
     stop_tone();
     melody_ = nullptr;
     length_ = 0;

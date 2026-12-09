@@ -66,6 +66,7 @@ constexpr ButtonLamp kButtonLampOrder[kButtonLampChoices] = {
 constexpr uint8_t kFlagDiscoSound = 1u << 0;   // the disco plays its beat
 constexpr uint8_t kFlagGasAlarmOff = 1u << 1;  // the gas watch keeps quiet
 constexpr uint8_t kFlagWifiOff = 1u << 2;      // the WiFi radio is switched off
+constexpr uint8_t kFlagWifiDaily = 1u << 5;    // ...or wakes once a day to fetch what it needs
 // Two bits for how bright the ring is in UHR: 0 full, 1 dimmed, 2 faint.
 constexpr int     kClockRingDimShift = 3;
 constexpr uint8_t kClockRingDimMask = 3u << kClockRingDimShift;

@@ -117,6 +117,12 @@ pico_enable_stdio_uart(iss_box 0)
 pico_enable_stdio_usb(iss_box 1)
 
 target_compile_definitions(iss_box PRIVATE
+    # How long the WiFi chip gets to answer each command. The driver's one
+    # second meant a chip that had stopped answering cost a second a command,
+    # and a join is a dozen commands: past the watchdog's eight. Its answers
+    # take a few milliseconds when it is well.
+    CYW43_IOCTL_TIMEOUT_US=200000
+
     # Settings are written to flash from core 0 with interrupts off. Core 1 is
     # never started, so there is nobody else to keep out of the way — but the
     # SDK cannot know that unless told.

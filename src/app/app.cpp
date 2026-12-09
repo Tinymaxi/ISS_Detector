@@ -38,6 +38,11 @@ constexpr uint8_t kLampSteady = 100;
 // or press the lamp stays on.
 constexpr uint32_t kLampIdleMs = 5 * 60 * 1000;
 
+// With the WiFi once a day, the day's sync waits until nobody has touched the
+// box for this long: waking the radio holds everything up for most of a
+// second, which is better spent while nobody is watching.
+constexpr uint32_t kSyncQuietMs = 2 * 60 * 1000;
+
 // The night clock comes on after this long untouched, in the hours set for it.
 constexpr uint32_t kNightIdleMs = 60 * 1000;
 
@@ -68,14 +73,14 @@ constexpr int      kNightDimMax = 32;
 constexpr uint32_t kPeekMs = 4 * 1000;
 constexpr uint32_t kDarkMaxMs = 10u * 60u * 60u * 1000u;
 
-// CO2. The warning starts well into "this room needs airing" and does not
-// clear until the air is properly fresh again, so it cannot chatter on and
-// off around one number.
-constexpr uint16_t kCo2WarnPpm = 1500;
-constexpr uint16_t kCo2ClearPpm = 1100;
+// CO2. The warning comes where the guidance says a room should be aired, and
+// where the screens say "Bitte lüften!" (Air::level 3), and does not clear
+// until the air is back to good, so it cannot chatter on and off around one
+// number.
+constexpr uint16_t kCo2WarnPpm = 1000;
+constexpr uint16_t kCo2ClearPpm = 800;
 constexpr uint32_t kAirCheckMs = 5000;      // the sensor's own rhythm
 constexpr int      kStuffySamples = 3;      // fifteen seconds over, not one breath
-constexpr uint32_t kCo2RepeatMs = 20 * 60 * 1000;
 
 // How long each kind of ringing goes on if nobody stops it.
 constexpr uint32_t kAlarmMaxMs = 3 * 60 * 1000;
@@ -196,7 +201,9 @@ void App::begin(bool co2_sensor_present) {
     air_.sensor = co2_sensor_present;
 
     iss.begin();
-    network.begin();
+    const bool wifi_hung = BootGuard::watchdog_restart() && (BootGuard::died_in() == LoopStep::kWifi ||
+                                                             BootGuard::died_in() == LoopStep::kNetwork);
+    network.begin(wifi_hung);
 
     // RECHNEN's levels were renumbered when counting went and times and
     // divide came: the level chosen before keeps its meaning. Counting to
@@ -540,24 +547,15 @@ void App::poll_air() {
 
     if (air_.stuffy && air_.co2_ppm < kCo2ClearPpm) {
         air_.stuffy = false;
-        co2_warned_ = false;
         printf("air: fresh again, %u ppm\n", air_.co2_ppm);
     } else if (!air_.stuffy && stuffy_samples_ >= kStuffySamples) {
         air_.stuffy = true;
         printf("air: stuffy, %u ppm\n", air_.co2_ppm);
     }
 
-    // The ring and the LCD show stale air at any hour. The chime is kept for
-    // the daytime, is not allowed to talk over anything ringing or the ISS,
-    // and repeats only every twenty minutes.
-    if (!air_.stuffy || ringing_ != Ringing::kNone || iss.active() != nullptr) return;
-    if (co2_warned_ && now_ms_ - last_co2_warning_ms_ < kCo2RepeatMs) return;
-    if (!waking_hours() || dark_ || night_ || sleep_light_on()) return;
-
-    co2_warned_ = true;
-    last_co2_warning_ms_ = now_ms_;
-    sounds.play(Sound::kCo2Warn);
-    toast("Bitte lüften!", "Fenster auf!", 5000);
+    // Stale air is shown, never sounded: the clock's ring fills with red
+    // (ClockMode), at any hour the clock is lit. No chime — it could be the
+    // middle of the night.
 }
 
 // --- gas -----------------------------------------------------------------------------
@@ -636,8 +634,15 @@ void App::poll_net_events() {
 }
 
 bool App::fetch_time_now() {
-    if (!network.enabled() || !wifi().up()) return false;
-    network.sync_time_now();
+    if (!network.enabled()) return false;
+    if (network.daily()) {
+        // The radio is asleep: the day's sync wakes it, joins and asks.
+        if (!settings.wifi_configured()) return false;
+        network.sync_now();
+    } else {
+        if (!wifi().up()) return false;
+        network.sync_time_now();
+    }
     time_asked_ = true;
     time_asked_ms_ = now_ms_;
     printf("time: asking a time server now\n");
@@ -959,6 +964,8 @@ void App::run_once() {
     mark(LoopStep::kWifi);
     hw.wifi.poll();
     mark(LoopStep::kNetwork);
+    network.hold_awake(m->wants_radio());
+    network.set_in_use(now_ms_ - last_input_ms_ < kSyncQuietMs);
     network.poll();
     mark(LoopStep::kTime);
     time.poll();

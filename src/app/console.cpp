@@ -40,7 +40,8 @@ void print_help() {
         "  lamp <0-3>            the button's lamp: breathes, steady, off, out after 5 idle min\n"
         "\n"
         "  wifi <ssid> [pass]    join a network and remember it     wifi off   forget it\n"
-        "  radio <on|off>        switch the WiFi on or off, as in the settings\n"
+        "  radio <on|daily|off>  the WiFi on, once a day, or off, as in the settings\n"
+        "  sync                  with the WiFi daily: sync now\n"
         "  loc <lat> <lon> [m]   set the home location, degrees north and east\n"
         "  zone <min> <0|1>      minutes east of UTC; 1 = European summer time\n"
         "  time <unix>           set the clock by hand (UTC seconds)\n"
@@ -99,6 +100,9 @@ void Console::print_status() {
 
     printf("\n--- status ---\n");
     BootGuard::report();
+    if (BootGuard::watchdog_restart() && net::Wifi::hung_in() != nullptr) {
+        printf("boot: the WiFi chip's driver was busy with \"%s\" then\n", net::Wifi::hung_in());
+    }
     printf("up       %lu s since this start\n",
            static_cast<unsigned long>(to_ms_since_boot(get_absolute_time()) / 1000));
     if (app_.time.valid()) {
@@ -119,6 +123,18 @@ void Console::print_status() {
     if (app_.settings.wifi_configured()) printf(", network \"%s\"", cfg.wifi_ssid);
     if (wifi.up()) printf(", %s, %d dBm", ip, wifi.rssi());
     printf("\n");
+    if (app_.network.daily()) {
+        char last[24] = "never";
+        if (app_.network.last_sync_ok() != 0) {
+            const LocalTime t = app_.time.local(app_.network.last_sync_ok());
+            snprintf(last, sizeof last, "%02d.%02d. %02d:%02d", t.day, t.month, t.hour, t.minute);
+        }
+        const uint32_t next = app_.network.next_sync_in_s();
+        printf("         daily: %s; last good sync %s; %s; next in %luh %02lumin\n",
+               app_.network.syncing() ? "SYNCING NOW" : "asleep", last,
+               app_.network.sync_failing() ? app_.network.sync_failure() : "no failures",
+               static_cast<unsigned long>(next / 3600), static_cast<unsigned long>((next % 3600) / 60));
+    }
 
     printf("place    %.3f N, %.3f E, %d m%s\n", static_cast<double>(cfg.latitude_deg),
            static_cast<double>(cfg.longitude_deg), cfg.altitude_m,
@@ -491,8 +507,13 @@ void Console::execute(char *line) {
         printf("lcd channels %d %d %d: %s\n", atoi(a1), atoi(a2), atoi(a3),
                app_.screen.lcd().backlight_acked() ? "taken" : "NOT TAKEN");
     } else if (!strcmp(cmd, "radio") && a1) {
-        app_.network.set_enabled(strcmp(a1, "off") != 0);
+        app_.network.set_radio(!strcmp(a1, "off")     ? NetTasks::Radio::kOff
+                               : !strcmp(a1, "daily") ? NetTasks::Radio::kDaily
+                                                      : NetTasks::Radio::kOn);
         app_.settings.save();
+    } else if (!strcmp(cmd, "sync")) {
+        app_.network.sync_now();
+        printf("daily sync: %s\n", app_.network.daily() ? "starting now" : "only in 'radio daily'");
     } else if (!strcmp(cmd, "loc") && a1 && a2) {
         cfg.latitude_deg = static_cast<float>(atof(a1));
         cfg.longitude_deg = static_cast<float>(atof(a2));

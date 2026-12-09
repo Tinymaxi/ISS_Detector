@@ -128,6 +128,9 @@ int main() {
 
     printf("\n=== Die ISS-Box ===  built %s %s\n", __DATE__, __TIME__);
     BootGuard::report();
+    if (BootGuard::watchdog_restart() && net::Wifi::hung_in() != nullptr) {
+        printf("boot: the WiFi chip's driver was busy with \"%s\" then\n", net::Wifi::hung_in());
+    }
     printf("radio %s, CO2 sensor %s, LCD %s, clock %s\n", radio_ok ? "ok" : "FAILED",
            scd_ok ? "ok" : "absent", app.screen.present() ? "ok" : "absent",
            app.time.valid() ? "running" : "not set");

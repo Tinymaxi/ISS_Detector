@@ -8,10 +8,10 @@ and a knob.
 | **UHR** | one of six faces, chosen with the knob: the clock's hands, a sundial, the Moon, the air, warmth and humidity, or where the ISS is | `HH:MM`, hours and minutes in different colours, a dot stepping to and fro, one dot a second | date, and underneath what the ring shows, with a timer or "Bitte lüften!" in between |
 | **ISS** | idle orbit, then a ten-minute fuse, then a compass on the station | countdown to the next visible pass | when, how bright, how high, from where to where |
 | **HIMMEL** | tonight's Moon as it looks, or a 24-hour dial of day and night | days to full moon, or sunrise and sunset | the phase, or sunrise and sunset |
-| **LUFT** | CO₂ as an arc in one colour: green, yellow from 800 ppm, orange, red | ppm (or °C, or % humidity) | CO₂, temperature, humidity |
+| **LUFT** | CO₂ as an arc in one colour: green, yellow by 800 ppm, orange by 1000, red from 1400 | ppm (or °C, or % humidity) | CO₂, temperature, humidity |
 | **PUPS** | countdown, then a bar graph | score 0–99 | verdict |
 | **SPIEL** | a light to hit as it passes twelve o'clock, a little faster with every hit | score, lives as dots | points, record |
-| **RECHNEN** | nothing while working it out; once answered, the sum as dots in colours, gently breathing | the answer, turned up on the knob | the sum, and a star for each one right |
+| **RECHNEN** | while working it out, the number turned up as lights in front of a light going round; once answered, the sum as dots in colours, gently breathing | the answer, turned up on the knob | the sum, and a star for each one right |
 | **WITZE** | a smiley that laughs at the answer | `HAHA` | the joke, then the answer |
 | **DISCO** | ten light shows, each until the button moves on; the last never repeats | the same shows | the show's name |
 | **WECKER** | alarm and present hour on a 12-hour dial | alarm time | on/off, how long until it rings, the ringtone |
@@ -24,8 +24,9 @@ minute and second hands, twelve o'clock the darker mark; the LCD takes turns wit
 the air and sunrise and sunset. *Sonnenuhr*: a 24-hour dial with noon at the top, day a warm glow
 and night deep blue, sunrise and sunset in orange and the sun going round; the LCD says sunrise and
 sunset and how long it stays light or dark ("Hell noch 2h05", "Nacht noch 9h30"). *Mond*: tonight's Moon, as in HIMMEL, with its phase and
-the days to full moon. *Luft*: the CO₂ arc from LUFT, with "Luft prima", "Luft gut" or "Bitte
-lüften!" and the ppm. *Wärme*: temperature clockwise from twelve, a pixel a degree from 15 °C so
+the days to full moon. *Luft*: the CO₂ arc from LUFT, with "Luft prima" (under 600 ppm), "Luft gut", "Bald
+lüften" (from 800) or "Bitte lüften!" (from 1000, where the Umweltbundesamt and ASR A3.6 say a
+room should be aired) and the ppm. *Wärme*: temperature clockwise from twelve, a pixel a degree from 15 °C so
 that 21 °C reaches three o'clock, blue when cold, green when right, orange and red when warm; and
 humidity anticlockwise, half the ring 100 %, sand when dry, blue when fine, violet when damp; the
 LCD says "21.3°C angenehm" and "45% Feuchte gut". *ISS*: a compass, north at twelve, with the
@@ -78,8 +79,9 @@ from the bottom and empties again, four seconds in and five out, dimming all the
 
 **RECHNEN** is sums, ten to a round: the LCD writes one down — "4 + 3 = ?", "3 mal 4 = ?",
 "12 : 3 = ?" — and the knob turns the answer up on the digits. The big button (or the knob) says
-"that's it". The ring gives nothing away while the sum is being worked out, only a light going
-round; right, and the dots show why, in strong colours (orange, purple, turquoise, raspberry,
+"that's it". The ring gives nothing away while the sum is being worked out: a light goes round,
+and in front of it one light for each step the knob has turned, in a colour that changes with every
+step, so the number turned up can be counted; right, and the dots show why, in strong colours (orange, purple, turquoise, raspberry,
 lime, sky blue, gold, magenta) that start somewhere new with each sum: the two numbers of a sum in
 two colours, the added part breathing gently; what is left of a take-away steady and what was taken
 away glowing faintly; the groups of a times or a share-out each in a colour of its own, with a slow
@@ -97,7 +99,14 @@ question, then its answer to a drummer's ba-dum-tss with the smiley on the ring 
 laughter, then the next joke. They come shuffled, all of them once before any comes again. A long
 one moves up a line every few seconds, or a turn of the knob moves it.
 
-**WiFi off.** *Einstellungen → WLAN-Funk* switches the radio off altogether: it leaves the network
+**WiFi once a day, or off.** *Einstellungen → WLAN-Funk* steps through *an*, *1x am Tag* and
+*aus*. Once a day, the radio sleeps; a minute after switching on, and then every night at four, it
+wakes, joins the network, fetches the time and the ISS orbit data, and goes back to sleep as soon as it
+has them, or after four minutes of trying. The sync waits until nobody has touched the box for two
+minutes, because waking the radio holds the box up for most of a second. A failed day is tried again every hour, and meanwhile the
+clock's bottom line says "WLAN: kein Sync" and why: "Netz nicht da", "Passwort falsch?", "kein
+Empfang", "Zeitserver weg" or "ISS-Daten fehlen". *Einstellungen* wakes the radio only to find
+or join a network; *Uhr stellen → aus dem Internet* runs the day's sync there and then. *Aus* switches the radio off altogether: it leaves the network
 and sends nothing at all. Bluetooth is never on in the first place; the firmware does not include
 it. The box carries on with its own clock chip and the orbit data it already has, which keeps the
 passes right for a couple of weeks; after that the ISS screen and the clock say the data is old, and
@@ -127,8 +136,10 @@ picking one from the list asks to be called for that pass in particular.
 Whatever mode the box is in, it interrupts itself for a pass: a chime ten minutes before, a
 countdown through the last minute, an alarm as the station appears, and the compass until it has
 gone. By default it does that for passes between 07:00 and 21:00 and for any pass that was picked
-by hand; *Einstellungen → ISS-Alarm* changes it. It also interrupts for the alarm clock, and —
-in the daytime — when the room's CO₂ passes 1500 ppm.
+by hand; *Einstellungen → ISS-Alarm* changes it. It also interrupts for the alarm clock. Stale air
+makes no sound at all: once the room's CO₂ passes 1000 ppm, the clock's ring, whatever face it
+shows, fills with red from six o'clock up both sides to twelve and drains again, over and over,
+until the air is back under 800.
 
 The orbit maths lives in [`src/astro/`](src/astro/) and has no Pico in it, so it also runs on the
 Mac: `./tests/astro_host/run.sh` checks it against three independent reference implementations
@@ -284,7 +295,7 @@ for them: `demo` starts a pretend ISS pass in forty seconds, `alarm now` sets th
 `co2 1800` pretends the air is bad, `sound 13` plays one sound, `s` prints what the LCD, the digits
 and the ring are showing, and `r`, `l`, `ok`, `hold` and `b` work the knob and the button.
 `theme` lists the clock's colours and `theme 3` picks one; `dark` puts the lights out and back,
-`blong` is the five-second hold, and `night` shows the night clock at any hour; `radio off` and `radio on` work the WiFi switch. `timer 60` runs the kitchen timer for a minute, `tone`
+`blong` is the five-second hold, and `night` shows the night clock at any hour; `radio off`, `radio daily` and `radio on` work the WiFi switch, and `sync` starts the daily sync now. `timer 60` runs the kitchen timer for a minute, `tone`
 lists the ringtones and `tone 2` plays one, and `gas 3` pretends the gas sensor reads three times
 its reference (two minutes of that sets off the alarm; `gas now` does it at once, `gas 0` stops).
 `status` says what the box knows — the time and where it came from, WiFi, how old the ISS data is.

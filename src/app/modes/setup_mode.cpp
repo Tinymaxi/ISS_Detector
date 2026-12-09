@@ -68,6 +68,7 @@ constexpr int kInfoPages = 6;
 constexpr uint32_t kConnectTimeoutMs = 50000;
 constexpr uint32_t kConnectFailures = 3;
 constexpr uint32_t kScanTimeoutMs = 15000;
+constexpr uint32_t kWakeTimeoutMs = 5000;  // the radio waking, with the WiFi once a day
 constexpr uint32_t kDoneShowMs = 3000;
 
 // WPA2 will not accept a shorter password, so there is no point trying one.
@@ -121,6 +122,10 @@ void SetupMode::enter() {
     wizard_ = false;
 }
 
+bool SetupMode::wants_radio() const {
+    return state_ >= State::kWifiScan && state_ <= State::kWifiFailed;
+}
+
 void SetupMode::cancel() {
     // Walking away mid-way through joining a network must not leave the box
     // trying a half-typed password for ever.
@@ -154,22 +159,34 @@ void SetupMode::start_wifi_scan() {
         open_menu();
         return;
     }
-    if (!app_.wifi().start_scan()) {
-        app_.sounds.play(Sound::kError);
-        app_.toast("WLAN-Funk", "nicht bereit");
-        wizard_ = false;
-        open_menu();
-        return;
-    }
+    // "Suche WLAN" straight away. With the WiFi on once a day the radio is
+    // asleep: this state wakes it (wants_radio), and tick() starts the scan
+    // once it is up.
     state_ = State::kWifiScan;
     state_since_ms_ = app_.now_ms();
     list_index_ = 0;
+    scan_started_ = false;
+    if (app_.wifi().radio_on()) begin_scan();
+}
+
+void SetupMode::begin_scan() {
+    if (app_.wifi().start_scan()) {
+        scan_started_ = true;
+        state_since_ms_ = app_.now_ms();
+        return;
+    }
+    app_.sounds.play(Sound::kError);
+    app_.toast("WLAN-Funk", "nicht bereit");
+    wizard_ = false;
+    open_menu();
 }
 
 void SetupMode::leave_wifi(bool restore) {
     // If a new network was being tried and did not work out, go back to the
     // one that was saved, rather than leaving the radio on the failed one.
-    if (restore) {
+    // With the WiFi once a day the radio is about to sleep, so nothing to
+    // go back to.
+    if (restore && !app_.network.daily()) {
         const Settings &cfg = app_.settings.get();
         net::Wifi      &wifi = app_.wifi();
         if (!app_.settings.wifi_configured()) {
@@ -276,12 +293,21 @@ void SetupMode::activate(int item) {
             break;
 
         case kItemRadio: {
-            // Off: the radio sends nothing at all, and the box keeps going on
-            // its own clock and the orbit data it already has.
-            const bool on = !app_.network.enabled();
-            app_.network.set_enabled(on);
+            // On; daily, waking once a day to fetch the time and the orbit
+            // data; off, when the radio sends nothing at all and the box
+            // keeps going on its own clock and the orbit data it already has.
+            using Radio = NetTasks::Radio;
+            const Radio now = app_.network.radio();
+            const Radio next = now == Radio::kOn ? Radio::kDaily : now == Radio::kDaily ? Radio::kOff : Radio::kOn;
+            app_.network.set_radio(next);
             app_.settings.save();
-            app_.toast(on ? "WLAN an" : "WLAN aus", on ? "verbinde..." : "Funk ist still");
+            if (next == Radio::kOn) {
+                app_.toast("WLAN an", "verbinde...");
+            } else if (next == Radio::kDaily) {
+                app_.toast("WLAN 1x am Tag", "holt Zeit + ISS");
+            } else {
+                app_.toast("WLAN aus", "Funk ist still");
+            }
             break;
         }
 
@@ -764,6 +790,10 @@ void SetupMode::tick(uint32_t now_ms) {
 
     switch (state_) {
         case State::kWifiScan:
+            if (!scan_started_) {
+                if (wifi.radio_on() || elapsed > kWakeTimeoutMs) begin_scan();
+                break;
+            }
             if (!wifi.scanning() || elapsed > kScanTimeoutMs) {
                 list_index_ = 0;
                 state_ = State::kWifiList;
@@ -780,6 +810,10 @@ void SetupMode::tick(uint32_t now_ms) {
                 cfg.wifi_password[sizeof(cfg.wifi_password) - 1] = '\0';
                 app_.settings.save();
                 app_.sounds.play(Sound::kWifiOk);
+                // With the WiFi once a day, the day's sync now, while the
+                // radio is awake anyway: the time and the ISS data from the
+                // new network, before the radio goes back to sleep.
+                if (app_.network.daily()) app_.network.sync_now();
                 state_ = State::kWifiDone;
                 state_since_ms_ = now_ms;
             } else if (wifi.failures() >= kConnectFailures || elapsed > kConnectTimeoutMs) {
@@ -847,7 +881,7 @@ void SetupMode::menu_value(int item, char *out, size_t len) const {
             snprintf(out, len, "%s", app_.settings.wifi_configured() ? cfg.wifi_ssid : "noch keins");
             break;
         case kItemRadio:
-            snprintf(out, len, "%s", app_.network.enabled() ? "an" : "aus");
+            snprintf(out, len, "%s", app_.network.daily() ? "1x am Tag" : app_.network.enabled() ? "an" : "aus");
             break;
         case kItemPlace: {
             const float lat = cfg.latitude_deg, lon = cfg.longitude_deg;

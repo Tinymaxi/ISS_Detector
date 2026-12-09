@@ -16,18 +16,18 @@ constexpr Rgb kMoonDark{0.04f, 0.06f, 0.22f};  // the unlit side, just visible
 constexpr float kScaleLowPpm = 400.0f;
 constexpr float kScaleHighPpm = 2000.0f;
 
-// Green up to 650 ppm, yellow by 900, orange by 1200 and red from 1600,
-// blending in between, so the ring turns yellow early and is never a muddle
-// of in-between greens.
+// Green up to 600 ppm, yellow by 800, orange by 1000 — where a room should
+// be aired — and red from 1400, blending in between, so the ring turns
+// yellow early and is never a muddle of in-between greens.
 struct Stop {
     float ppm;
     Rgb   colour;
 };
 constexpr Stop kRamp[] = {
-    {650.0f, {0.0f, 1.0f, 0.15f}},
-    {900.0f, {1.0f, 0.85f, 0.0f}},
-    {1200.0f, {1.0f, 0.55f, 0.0f}},
-    {1600.0f, {1.0f, 0.03f, 0.0f}},
+    {600.0f, {0.0f, 1.0f, 0.15f}},
+    {800.0f, {1.0f, 0.85f, 0.0f}},
+    {1000.0f, {1.0f, 0.55f, 0.0f}},
+    {1400.0f, {1.0f, 0.03f, 0.0f}},
 };
 
 float clamp01(float v) { return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v); }

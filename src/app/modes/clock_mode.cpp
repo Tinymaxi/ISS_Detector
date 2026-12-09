@@ -87,6 +87,37 @@ const char *humidity_words(float pct) {
     return "zu feucht";
 }
 
+// The airing signal: the ring fills with red from six o'clock, up both
+// sides at once, until it is red all round, then empties back down to six —
+// a slow swell, five seconds up and down.
+void airing_tide(Ring &ring, uint32_t now_ms) {
+    constexpr uint32_t kSwellMs = 5000;
+    constexpr Rgb      kRed{0.7f, 0.0f, 0.0f};
+    const float phase = static_cast<float>(now_ms % kSwellMs) / static_cast<float>(kSwellMs);
+    // 0 to 13 and back: thirteen pixels from six o'clock to twelve, the
+    // last one fading in, so the top lights only at the very crest.
+    const float level = 6.5f * (1.0f - cosf(6.2832f * phase));
+    ring.clear();
+    for (int i = 0; i < Ring::kCount; i++) {
+        const int   from_six = i <= Ring::kCount / 2 ? Ring::kCount / 2 - i : i - Ring::kCount / 2;
+        const float cover = level - static_cast<float>(from_six);
+        if (cover > 0.0f) ring.set(i, kRed.scaled(cover > 1.0f ? 1.0f : cover));
+    }
+}
+
+// The air in a word, by the same levels as the CO2 arc's colours: green
+// "prima", yellow "gut", orange "bald lüften", red (or stale for a while)
+// "Bitte lüften!".
+const char *air_word(const Air &air) {
+    if (air.stuffy) return "Bitte lüften!";
+    switch (air.level()) {
+        case 0:  return "Luft prima";
+        case 1:  return "Luft gut";
+        case 2:  return "Bald lüften";
+        default: return "Bitte lüften!";
+    }
+}
+
 // "2h05" or "45min", for how long until the sun comes or goes.
 void format_span(char *out, size_t len, int minutes) {
     if (minutes >= 60) {
@@ -260,9 +291,15 @@ void ClockMode::clock_info(Info *info, int &n, uint32_t now_ms) {
         snprintf(info[n++], sizeof(Info), SYM_ISS " Daten alt");
     }
 
+    // Fine air with the temperature; anything worse as its word alone. Stale
+    // air ("Bitte lüften!") is already on the list from draw().
     if (air.valid && !air.stuffy) {
-        snprintf(info[n++], sizeof(Info), "Luft gut  %.1f" SYM_DEG "C",
-                 static_cast<double>(air.temperature_c));
+        if (air.level() <= 1) {
+            snprintf(info[n++], sizeof(Info), "Luft gut  %.1f" SYM_DEG "C",
+                     static_cast<double>(air.temperature_c));
+        } else {
+            snprintf(info[n++], sizeof(Info), "%s", air_word(air));
+        }
     }
 
     // Sunrise and sunset, worked out on the box: "Sonne 7:42-16:51".
@@ -324,8 +361,7 @@ void ClockMode::face_info(Info *info, int &n, uint32_t now_ms) {
             } else if (!air.valid) {
                 snprintf(info[n++], sizeof(Info), "Luft: misst...");
             } else {
-                snprintf(info[n++], sizeof(Info), "%s",
-                         air.stuffy ? "Bitte lüften!" : air.level() == 0 ? "Luft prima" : "Luft gut");
+                snprintf(info[n++], sizeof(Info), "%s", air_word(air));
                 snprintf(info[n++], sizeof(Info), "CO2 %u ppm", air.co2_ppm);
             }
             break;
@@ -425,6 +461,13 @@ void ClockMode::draw(uint32_t now_ms) {
     if (app_.network.enabled() && n < kInfoMax) {
         if (!app_.settings.wifi_configured()) {
             snprintf(info[n++], sizeof(Info), "WLAN einrichten");
+        } else if (app_.network.daily()) {
+            // Asleep is how it should be; only a failed day is worth saying,
+            // and why, so that something can be done about it.
+            if (app_.network.sync_failing() && !app_.network.syncing() && n + 1 < kInfoMax) {
+                snprintf(info[n++], sizeof(Info), "WLAN: kein Sync");
+                snprintf(info[n++], sizeof(Info), "%s", app_.network.sync_failure());
+            }
         } else if (!app_.wifi().up()) {
             snprintf(info[n++], sizeof(Info), "WLAN %s", app_.network.wifi_status());
         }
@@ -467,12 +510,11 @@ void ClockMode::draw(uint32_t now_ms) {
             break;
     }
 
-    // Stale air shows on every face but its own: the whole dial breathes red
-    // behind whatever it shows until somebody opens a window.
-    if (air.stuffy && face != ClockFace::kAir) {
-        const float glow = 0.26f + 0.10f * sinf(static_cast<float>(now_ms % 3142u) / 500.0f);
-        for (int i = 0; i < Ring::kCount; i++) ring.add(i, {glow, 0.0f, 0.0f});
-    }
+    // Stale air, on every face and in place of it: red rises from six
+    // o'clock up both sides to twelve and drains again, over and over, until
+    // somebody opens a window. The digits keep the time and the LCD says why.
+    // Never a sound for it — it could be the middle of the night.
+    if (air.stuffy) airing_tide(ring, now_ms);
 
     // Einstellungen > Uhr-Ring: the whole ring a step or two dimmer, after
     // the gamma curve, so that even the faintest marks stay lit.

@@ -143,13 +143,7 @@ void Digits::pair(int left, int right, bool colon) {
     dot(1, colon);
 }
 
-void Digits::clock(int hours, int minutes, bool colon) {
-    pair(hours, minutes, colon);
-    if (minutes >= 0 && minutes < 10) {
-        bits_[2] = 0;
-        chars_[2] = ' ';
-    }
-}
+void Digits::clock(int hours, int minutes, bool colon) { pair(hours, minutes, colon); }
 
 void Digits::frame(uint8_t out[board::DIGIT_PIXELS][3]) const {
     for (uint i = 0; i < board::DIGIT_PIXELS; i++) out[i][0] = out[i][1] = out[i][2] = 0;

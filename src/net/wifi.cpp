@@ -35,25 +35,73 @@ uint32_t retry_delay_ms(uint32_t failures) {
     return 300000;
 }
 
+// What the driver is doing, kept through a watchdog restart: RAM keeps its
+// contents then, and this is left out of what is cleared at start-up. A
+// power-up leaves rubbish in it, which the magic number tells apart.
+uint32_t __uninitialized_ram(g_in_chip);
+constexpr uint32_t kInChipMagic = 0xC4300000u;
+const char        *g_hung_in = nullptr;
+
+enum ChipCall : uint32_t {
+    kNothing, kStart, kPowerDown, kStation, kPowerSaving, kLeave, kJoin,
+    kLinkStatus, kPoll, kScan, kScanStatus, kSignal, kChipCallCount,
+};
+const char *const kChipCallName[kChipCallCount] = {
+    "", "start", "power down", "station mode", "power saving", "leave", "join",
+    "link status", "poll", "scan", "scan status", "signal",
+};
+
+template <typename F>
+auto in_chip(ChipCall call, F f) {
+    struct Mark {
+        explicit Mark(ChipCall c) { g_in_chip = kInChipMagic | c; }
+        ~Mark() { g_in_chip = kInChipMagic | kNothing; }
+    } mark(call);
+    return f();
+}
+
 }  // namespace
 
+const char *Wifi::hung_in() { return g_hung_in; }
+
+// The chip's power saving lets it doze between beacons. With a weak signal
+// and joins that fail, a join started while it dozes could wait for it for
+// good, hanging the main loop until the watchdog restarted the box (seen on
+// the box in December 2026). The radio is on for minutes a day at most, so
+// saving power there saves nothing worth having.
+void Wifi::no_power_saving() {
+    const int rc = in_chip(kPowerSaving, [] { return cyw43_wifi_pm(&cyw43_state, CYW43_NONE_PM); });
+    if (rc != 0) printf("wifi: could not switch power saving off (%d)\n", rc);
+}
+
 bool Wifi::begin() {
+    // Before anything here overwrites it: what the driver was doing when the
+    // last run stopped. Only worth saying after a watchdog restart.
+    const uint32_t was = g_in_chip;
+    const uint32_t call = was & 0xFFFFu;
+    if ((was & 0xFFFF0000u) == kInChipMagic && call != kNothing && call < kChipCallCount) {
+        g_hung_in = kChipCallName[call];
+    }
+    g_in_chip = kInChipMagic | kNothing;
+
     // Channels 12 and 13 are legal across Europe and routers there do pick
     // them, but the chip's "worldwide" default will not go above 11.
-    if (cyw43_arch_init_with_country(CYW43_COUNTRY_SWITZERLAND) != 0) {
+    if (in_chip(kStart, [] { return cyw43_arch_init_with_country(CYW43_COUNTRY_SWITZERLAND); }) != 0) {
         state_ = State::kOff;
         return false;
     }
-    cyw43_arch_enable_sta_mode();
+    in_chip(kStation, [] { cyw43_arch_enable_sta_mode(); });
+    no_power_saving();
     state_ = State::kIdle;
     return true;
 }
 
+// A new join takes over from whatever the chip was doing, so there is no
+// leaving the network first — as the SDK's own retries do. Leaving and then
+// joining had the chip stop answering for seconds at a time (seen on the box
+// in December 2026).
 void Wifi::connect(const char *ssid, const char *password) {
     if (state_ == State::kOff || radio_down_) return;
-    if (state_ == State::kConnecting || state_ == State::kUp) {
-        cyw43_wifi_leave(&cyw43_state, CYW43_ITF_STA);
-    }
 
     strncpy(ssid_, ssid ? ssid : "", sizeof(ssid_) - 1);
     ssid_[sizeof(ssid_) - 1] = '\0';
@@ -72,22 +120,40 @@ void Wifi::connect(const char *ssid, const char *password) {
 }
 
 void Wifi::disconnect() {
-    if (state_ == State::kOff) return;
-    cyw43_wifi_leave(&cyw43_state, CYW43_ITF_STA);
+    if (state_ == State::kOff || radio_down_) return;
+    in_chip(kLeave, [] { return cyw43_wifi_leave(&cyw43_state, CYW43_ITF_STA); });
     ssid_[0] = '\0';
     password_[0] = '\0';
     state_ = State::kIdle;
 }
 
+// Off is the chip powered down altogether, not just its station mode put
+// away: switched on again it starts from cold, with its firmware loaded
+// afresh, which takes about a second. Only putting station mode away and
+// back left the chip, now and then, not answering at all — every command it
+// was sent then waited out its timeout, and enough of those in a row held
+// the main loop up past the watchdog (seen on the box in December 2026).
 void Wifi::set_radio(bool on) {
     if (state_ == State::kOff) return;  // no working radio to switch
     if (!on && !radio_down_) {
-        disconnect();
-        cyw43_arch_disable_sta_mode();
+        // No leaving the network first: powering the chip down drops the
+        // link anyway, and a chip in a bad way makes even that one command
+        // wait out its timeout.
+        ssid_[0] = '\0';
+        password_[0] = '\0';
+        state_ = State::kIdle;
+        scanning_ = false;
+        in_chip(kPowerDown, [] { cyw43_arch_deinit(); });
         radio_down_ = true;
     } else if (on && radio_down_) {
-        cyw43_arch_enable_sta_mode();
+        if (in_chip(kStart, [] { return cyw43_arch_init_with_country(CYW43_COUNTRY_SWITZERLAND); }) != 0) {
+            printf("wifi: the chip did not start again\n");
+            return;  // still down; the next try may do better
+        }
+        in_chip(kStation, [] { cyw43_arch_enable_sta_mode(); });
+        no_power_saving();
         radio_down_ = false;
+        state_ = State::kIdle;
     }
 }
 
@@ -96,7 +162,7 @@ void Wifi::start_attempt() {
     const uint32_t auth = open ? CYW43_AUTH_OPEN : kAuthModes[attempt_ % kAuthModeCount];
     attempt_++;
 
-    const int rc = cyw43_arch_wifi_connect_async(ssid_, open ? nullptr : password_, auth);
+    const int rc = in_chip(kJoin, [&] { return cyw43_arch_wifi_connect_async(ssid_, open ? nullptr : password_, auth); });
     if (rc != 0) {
         attempt_failed(Failure::kOther);
         return;
@@ -107,7 +173,6 @@ void Wifi::start_attempt() {
 }
 
 void Wifi::attempt_failed(Failure why) {
-    cyw43_wifi_leave(&cyw43_state, CYW43_ITF_STA);
     failure_ = why;
     failures_++;
     state_ = State::kWaiting;
@@ -115,11 +180,11 @@ void Wifi::attempt_failed(Failure why) {
 }
 
 void Wifi::poll() {
-    if (state_ == State::kOff) return;
+    if (state_ == State::kOff || radio_down_) return;  // nothing to talk to
 
-    cyw43_arch_poll();
+    in_chip(kPoll, [] { cyw43_arch_poll(); });
 
-    if (scanning_ && !cyw43_wifi_scan_active(&cyw43_state)) {
+    if (scanning_ && !in_chip(kScanStatus, [] { return cyw43_wifi_scan_active(&cyw43_state); })) {
         scanning_ = false;
         // Strongest first: the network somebody wants is nearly always the
         // one their box is sitting next to.
@@ -139,7 +204,7 @@ void Wifi::poll() {
             if (!time_reached(next_check_)) break;
             next_check_ = make_timeout_time_ms(kStatusIntervalMs);
 
-            const int link = cyw43_tcpip_link_status(&cyw43_state, CYW43_ITF_STA);
+            const int link = in_chip(kLinkStatus, [] { return cyw43_tcpip_link_status(&cyw43_state, CYW43_ITF_STA); });
             if (link == CYW43_LINK_UP) {
                 state_ = State::kUp;
                 failure_ = Failure::kNone;
@@ -163,7 +228,7 @@ void Wifi::poll() {
 
             // One bad reading is not a dropped link — the chip reports odd
             // states for a moment while it roams or renews its lease.
-            if (cyw43_tcpip_link_status(&cyw43_state, CYW43_ITF_STA) == CYW43_LINK_UP) {
+            if (in_chip(kLinkStatus, [] { return cyw43_tcpip_link_status(&cyw43_state, CYW43_ITF_STA); }) == CYW43_LINK_UP) {
                 bad_checks_ = 0;
             } else if (++bad_checks_ >= kBadChecksBeforeDrop) {
                 bad_checks_ = 0;
@@ -186,7 +251,7 @@ void Wifi::poll() {
 int Wifi::rssi() const {
     if (state_ != State::kUp) return 0;
     int32_t value = 0;
-    if (cyw43_wifi_get_rssi(&cyw43_state, &value) != 0) return 0;
+    if (in_chip(kSignal, [&] { return cyw43_wifi_get_rssi(&cyw43_state, &value); }) != 0) return 0;
     return static_cast<int>(value);
 }
 
@@ -208,14 +273,16 @@ bool Wifi::start_scan() {
     // it is retried from the top once the scan is over, if nobody has picked
     // a different network by then.
     if (state_ == State::kConnecting) {
-        cyw43_wifi_leave(&cyw43_state, CYW43_ITF_STA);
+        in_chip(kLeave, [] { return cyw43_wifi_leave(&cyw43_state, CYW43_ITF_STA); });
         state_ = State::kWaiting;
         retry_at_ = make_timeout_time_ms(1000);
     }
 
     scan_count_ = 0;
     cyw43_wifi_scan_options_t options = {};
-    if (cyw43_wifi_scan(&cyw43_state, &options, this, &Wifi::on_scan_result) != 0) return false;
+    if (in_chip(kScan, [&] { return cyw43_wifi_scan(&cyw43_state, &options, this, &Wifi::on_scan_result); }) != 0) {
+        return false;
+    }
     scanning_ = true;
     return true;
 }

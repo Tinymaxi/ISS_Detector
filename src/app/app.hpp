@@ -116,11 +116,14 @@ struct Air {
     float    humidity_pct = 0.0f;
     bool     stuffy = false;  // above the warning level, with hysteresis
 
-    // 0 fine, 1 acceptable, 2 air it, 3 air it now. Yellow — level 1 — comes
-    // at 800, early enough to be a nudge rather than a verdict.
+    // 0 fresh, 1 good, 2 air it soon, 3 air it now. The German guidance for
+    // rooms people live and work in (Umweltbundesamt; ASR A3.6) calls under
+    // 1000 ppm fine and says a room should be aired from 1000; air outdoors
+    // is about 420. So "air it now" starts at 1000, and the step before it at
+    // 800, where the usual CO2 traffic lights turn yellow.
     int level() const {
         if (!valid) return 0;
-        return co2_ppm < 800 ? 0 : co2_ppm < 1100 ? 1 : co2_ppm < 1500 ? 2 : 3;
+        return co2_ppm < 600 ? 0 : co2_ppm < 800 ? 1 : co2_ppm < 1000 ? 2 : 3;
     }
 };
 
@@ -146,6 +149,12 @@ public:
     // True while timing matters more than anything else (the game). The app
     // then redraws on every pass of the loop and pauses background work.
     virtual bool realtime() const { return false; }
+
+    // True while the mode needs the WiFi radio awake: Einstellungen, while it
+    // looks for a network or joins one. With the WiFi on once a day the radio
+    // otherwise sleeps, and waking it holds the box up for most of a second —
+    // so it is woken for what needs it, not for walking past.
+    virtual bool wants_radio() const { return false; }
 
     // Brightness for the big button's lamp, 0-255, or negative to let it
     // breathe as it does when idle.
@@ -366,8 +375,6 @@ private:
     uint16_t fake_co2_ = 0;
     uint32_t last_air_check_ms_ = 0;
     int      stuffy_samples_ = 0;
-    uint32_t last_co2_warning_ms_ = 0;
-    bool     co2_warned_ = false;
 
     // Gas.
     float    gas_ref_ = 0.0f;

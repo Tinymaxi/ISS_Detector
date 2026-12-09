@@ -481,13 +481,18 @@ void MathMode::draw(uint32_t now_ms) {
                 digits.text(d);
             }
 
-            // No dots while the sum is being worked out — counting them, or
-            // turning until they were all lit, would be the answer. Only a
-            // light going round while the thinking happens; the dots come
-            // with the answer.
+            // The sum's own dots stay hidden while it is being worked out —
+            // counting them would be the answer. What the ring shows is the
+            // number turned up so far, one light for each, so it can be
+            // counted: in front, in a colour that changes with every step of
+            // the knob, and behind it the light still going round.
             const float pos = anim::phase(now_ms, 2400) * Ring::kCount;
             ring.dot(pos, {0.55f, 0.40f, 0.0f});
             ring.dot(pos - 1.0f, {0.18f, 0.12f, 0.0f});
+            if (answer_ > 0) {
+                const Rgb turned = kPalette[(answer_ - 1) % kPaletteCount].scaled(0.7f);
+                for (int k = 0; k < answer_ && k < Ring::kCount; k++) ring.set(k, turned);
+            }
             break;
         }
 

@@ -442,6 +442,7 @@ public:
     Colour      backlight() const override { return {220, 220, 220}; }
     void        enter() override;
     bool        busy() const override { return state_ != State::kTop; }
+    bool        wants_radio() const override;
     void        handle(const Input &in) override;
     void        tick(uint32_t now_ms) override;
     void        draw(uint32_t now_ms) override;
@@ -481,6 +482,7 @@ private:
     void open_menu();
     void activate(int item);
     void start_wifi_scan();
+    void begin_scan();
     void wifi_list_select();
     void wifi_connect();
     void leave_wifi(bool restore);
@@ -495,6 +497,7 @@ private:
     State    state_ = State::kTop;
     uint32_t state_since_ms_ = 0;
     bool     wizard_ = false;
+    bool     scan_started_ = false;  // false while the radio is still waking
 
     int menu_index_ = 0;
     int list_index_ = 0;

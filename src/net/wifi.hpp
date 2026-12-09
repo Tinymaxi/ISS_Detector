@@ -92,6 +92,14 @@ public:
     const ScanEntry &scan(int i) const { return scan_[i]; }
 
 private:
+    void no_power_saving();
+
+public:
+    // After a watchdog restart: what the WiFi chip's driver was doing when
+    // the previous run stopped, or nullptr if it was doing nothing.
+    static const char *hung_in();
+
+private:
     void start_attempt();
     void attempt_failed(Failure why);
     static int on_scan_result(void *env, const ::_cyw43_ev_scan_result_t *result);
