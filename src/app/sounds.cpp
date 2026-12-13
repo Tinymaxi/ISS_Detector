@@ -41,9 +41,6 @@ constexpr Note kWifiFail[] = {{E7, 100}, {C7, 100}, {A6, 240, 1300}};
 constexpr Note kIssSoon[] = {
     {G6, 260, G7}, {0, 60}, {G7, 90}, {0, 50}, {G7, 90}, {0, 50}, {C8, 230},
 };
-constexpr Note kIssMinute[] = {
-    {C7, 90}, {E7, 90}, {G7, 90}, {0, 70}, {C7, 90}, {E7, 90}, {G7, 220},
-};
 constexpr Note kIssBeep[] = {{C7, 70}};
 constexpr Note kIssBeepHigh[] = {{G7, 100}};
 
@@ -436,6 +433,14 @@ constexpr Note kToneJingle[] = {
 #define PRIVATE_RINGTONES
 #endif
 
+// One minute before a pass: time to fetch everybody from the other rooms, so
+// a march that carries and lasts — and is over before the last ten seconds'
+// beeps. This box's own (PRIVATE_ISS_MINUTE in private_tunes.h) if it has
+// one, otherwise the dark march written for it.
+#ifndef PRIVATE_ISS_MINUTE
+#define PRIVATE_ISS_MINUTE kToneDarkLord
+#endif
+
 // A new set of colours: three quick steps up.
 constexpr Note kColour[] = {{C7, 35}, {E7, 35}, {G7, 70}};
 
@@ -468,7 +473,7 @@ constexpr Entry kTable[] = {
     {MELODY(kWifiOk), 2, 80, 0, "wifi-ok"},
     {MELODY(kWifiFail), 2, 80, 0, "wifi-fail"},
     {MELODY(kIssSoon), 3, 100, 0, "iss-soon"},
-    {MELODY(kIssMinute), 3, 100, 0, "iss-minute"},
+    {MELODY(PRIVATE_ISS_MINUTE), 3, 100, 2, "iss-minute"},
     {MELODY(kIssBeep), 2, 90, 0, "iss-beep"},
     {MELODY(kIssBeepHigh), 2, 100, 0, "iss-beep-high"},
     {MELODY(kIssAlarm), 3, 100, 0, "iss-alarm"},

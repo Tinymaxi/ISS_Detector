@@ -37,11 +37,16 @@ void print_help() {
         "  theme [n]             the clock's colours: list them, or choose one\n"
         "  face [n]              what the clock's ring shows: list them, or choose one\n"
         "  ringdim <0-2>         the clock's ring: full, dimmed, faint\n"
+        "  ringlift [pct]        the whole ring this much brighter than drawn, 100 = as drawn\n"
+        "                        (until restarted; to try a level out)\n"
         "  lamp <0-3>            the button's lamp: breathes, steady, off, out after 5 idle min\n"
         "\n"
         "  wifi <ssid> [pass]    join a network and remember it     wifi off   forget it\n"
         "  radio <on|daily|off>  the WiFi on, once a day, or off, as in the settings\n"
         "  sync                  with the WiFi daily: sync now\n"
+        "  wifilimit [ms]        the time a call into the WiFi chip may take before the chip\n"
+        "                        is switched off and on again; 0 = built in\n"
+        "                        (until restarted; to try that out)\n"
         "  loc <lat> <lon> [m]   set the home location, degrees north and east\n"
         "  zone <min> <0|1>      minutes east of UTC; 1 = European summer time\n"
         "  time <unix>           set the clock by hand (UTC seconds)\n"
@@ -71,6 +76,8 @@ void print_help() {
         "                        steady; higher is dimmer but flickers (1-32)\n"
         "\n"
         "  factory               forget every setting       reboot / bootsel\n"
+        "  hang                  hold the main loop: the watchdog restarts the box, and the\n"
+        "                        next start says where it was stuck (to try that out)\n"
         "\n");
 }
 
@@ -441,6 +448,13 @@ void Console::execute(char *line) {
             app_.settings.save();
         }
         printf("clock ring brightness %d (0 full, 1 dimmed, 2 faint)\n", clock_ring_dim(cfg.flags));
+    } else if (!strcmp(cmd, "ringlift")) {
+        if (a1) {
+            const int pct = atoi(a1);
+            if (pct >= 50 && pct <= 400) app_.ring.set_lift(static_cast<float>(pct) / 100.0f);
+        }
+        printf("ring lift %d %% (built in: %d %%)\n", static_cast<int>(app_.ring.lift() * 100.0f + 0.5f),
+               static_cast<int>(Ring::kDefaultLift * 100.0f + 0.5f));
     } else if (!strcmp(cmd, "face")) {
         const int count = static_cast<int>(ClockFace::kCount);
         if (a1) {
@@ -634,6 +648,19 @@ void Console::execute(char *line) {
         app_.apply_settings();
         app_.iss.location_changed();
         printf("all settings back to defaults\n");
+    } else if (!strcmp(cmd, "wifilimit")) {
+        if (a1) {
+            const int ms = atoi(a1);
+            // Under the watchdog's eight seconds, or there is nothing to try.
+            if (ms >= 0 && ms <= 6000) net::Wifi::set_call_limit_ms(static_cast<uint32_t>(ms));
+        }
+        const unsigned long built_in = net::Wifi::built_in_call_limit_ms();
+        const unsigned long now = net::Wifi::call_limit_ms();
+        printf("a call into the WiFi chip may take %lu ms (built in: %lu ms)\n", now != 0 ? now : built_in,
+               built_in);
+    } else if (!strcmp(cmd, "hang")) {
+        printf("holding the main loop; the watchdog restarts the box in 8 s\n");
+        while (true) tight_loop_contents();
     } else if (!strcmp(cmd, "reboot")) {
         watchdog_reboot(0, 0, 10);
         while (true) tight_loop_contents();

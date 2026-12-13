@@ -87,13 +87,20 @@ const char *humidity_words(float pct) {
     return "zu feucht";
 }
 
-// The airing signal: the ring fills with red from six o'clock, up both
-// sides at once, until it is red all round, then empties back down to six —
-// a slow swell, five seconds up and down.
-void airing_tide(Ring &ring, uint32_t now_ms) {
-    constexpr uint32_t kSwellMs = 5000;
-    constexpr Rgb      kRed{0.7f, 0.0f, 0.0f};
-    const float phase = static_cast<float>(now_ms % kSwellMs) / static_cast<float>(kSwellMs);
+// The airing reminder. While the air is stale, every quarter of an hour —
+// the first time as soon as it turns — the ring fills with red from six
+// o'clock, up both sides at once, until it is red all round, then empties
+// back down to six: a slow swell, five seconds up and down, three times.
+// Then the face has its ring back until the next quarter. All the time in
+// between the LCD says "Bitte lüften!".
+constexpr uint32_t kTideEveryMs = 15u * 60u * 1000u;
+constexpr uint32_t kSwellMs = 5000;
+constexpr uint32_t kSwells = 3;
+
+// `into_ms` is how far into the reminder, 0 up to three swells.
+void airing_tide(Ring &ring, uint32_t into_ms) {
+    constexpr Rgb kRed{0.7f, 0.0f, 0.0f};
+    const float   phase = static_cast<float>(into_ms % kSwellMs) / static_cast<float>(kSwellMs);
     // 0 to 13 and back: thirteen pixels from six o'clock to twelve, the
     // last one fading in, so the top lights only at the very crest.
     const float level = 6.5f * (1.0f - cosf(6.2832f * phase));
@@ -261,7 +268,7 @@ Colour ClockMode::backlight() const {
 }
 
 const char *clock_face_name(int face) {
-    static const char *const kNames[] = {"Uhr", "Sonnenuhr", "Mond", "Luft", "Wärme", "ISS"};
+    static const char *const kNames[] = {"Uhr", "Sonnenuhr", "Mond", "Luft", "Wärme", "ISS", "Ring aus"};
     static_assert(sizeof(kNames) / sizeof(kNames[0]) == static_cast<int>(ClockFace::kCount),
                   "a name for every face");
     return kNames[face % static_cast<int>(ClockFace::kCount)];
@@ -318,6 +325,7 @@ void ClockMode::face_info(Info *info, int &n, uint32_t now_ms) {
 
     switch (static_cast<ClockFace>(app_.settings.get().clock_face)) {
         case ClockFace::kClock:
+        case ClockFace::kOff:  // the ring dark, the LCD as for the hands
             clock_info(info, n, now_ms);
             break;
 
@@ -505,16 +513,22 @@ void ClockMode::draw(uint32_t now_ms) {
             compass_ring(ring, live.look, app_.iss.active() != nullptr, now_ms);
             break;
         }
+        case ClockFace::kOff:
+            ring.clear();
+            break;
         default:
             draw_hands(t, ms, now_ms);
             break;
     }
 
-    // Stale air, on every face and in place of it: red rises from six
-    // o'clock up both sides to twelve and drains again, over and over, until
-    // somebody opens a window. The digits keep the time and the LCD says why.
-    // Never a sound for it — it could be the middle of the night.
-    if (air.stuffy) airing_tide(ring, now_ms);
+    // Stale air: the airing reminder, over whatever the face shows, for
+    // fifteen seconds every quarter of an hour (see airing_tide). Never over
+    // the ISS — its face, or any face while a pass is up — and not on a ring
+    // switched off. Never a sound for it: it could be the middle of the night.
+    if (air.stuffy && face != ClockFace::kIss && face != ClockFace::kOff && app_.iss.active() == nullptr) {
+        const uint32_t into = (now_ms - air.stuffy_since_ms) % kTideEveryMs;
+        if (into < kSwells * kSwellMs) airing_tide(ring, into);
+    }
 
     // Einstellungen > Uhr-Ring: the whole ring a step or two dimmer, after
     // the gamma curve, so that even the faintest marks stay lit.

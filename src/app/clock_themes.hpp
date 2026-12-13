@@ -67,9 +67,11 @@ bool clock_theme_animated(int index);
 void clock_theme_look(int index, uint32_t now_ms, float minute, ClockLook &look);
 
 // What the ring shows in UHR, saved as Settings::clock_face: the clock's
-// hands, a sundial, the Moon, the air, warmth and humidity, or the ISS. The
-// colours above are for the hands; the other faces have colours of their own.
-enum class ClockFace : uint8_t { kClock, kSun, kMoon, kAir, kWarmth, kIss, kCount };
+// hands, a sundial, the Moon, the air, warmth and humidity, the ISS, or
+// nothing at all. The colours above are for the hands; the other faces have
+// colours of their own. New ones go on the end, so a saved choice keeps its
+// meaning.
+enum class ClockFace : uint8_t { kClock, kSun, kMoon, kAir, kWarmth, kIss, kOff, kCount };
 const char *clock_face_name(int face);  // in app/modes/clock_mode.cpp
 
 }  // namespace app

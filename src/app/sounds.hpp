@@ -30,7 +30,7 @@ enum class Sound : uint8_t {
     kWifiOk,
     kWifiFail,
     kIssSoon,     // ten minutes to go
-    kIssMinute,   // one minute to go
+    kIssMinute,   // one minute to go: a march, to fetch people from other rooms
     kIssBeep,     // each of the last ten seconds
     kIssBeepHigh, // the last three
     kIssAlarm,    // it is up: go outside

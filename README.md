@@ -5,7 +5,7 @@ and a knob.
 
 | Mode | NeoPixel ring (24 px) | NeoPixel 7-segment | LCD |
 |---|---|---|---|
-| **UHR** | one of six faces, chosen with the knob: the clock's hands, a sundial, the Moon, the air, warmth and humidity, or where the ISS is | `HH:MM`, hours and minutes in different colours, a dot stepping to and fro, one dot a second | date, and underneath what the ring shows, with a timer or "Bitte lüften!" in between |
+| **UHR** | one of seven faces, chosen with the knob: the clock's hands, a sundial, the Moon, the air, warmth and humidity, where the ISS is, or nothing (*Ring aus*) | `HH:MM`, hours and minutes in different colours, a dot stepping to and fro, one dot a second | date, and underneath what the ring shows, with a timer or "Bitte lüften!" in between |
 | **ISS** | idle orbit, then a ten-minute fuse, then a compass on the station | countdown to the next visible pass | when, how bright, how high, from where to where |
 | **HIMMEL** | tonight's Moon as it looks, or a 24-hour dial of day and night | days to full moon, or sunrise and sunset | the phase, or sunrise and sunset |
 | **LUFT** | CO₂ as an arc in one colour: green, yellow by 800 ppm, orange by 1000, red from 1400 | ppm (or °C, or % humidity) | CO₂, temperature, humidity |
@@ -31,7 +31,8 @@ that 21 °C reaches three o'clock, blue when cold, green when right, orange and 
 humidity anticlockwise, half the ring 100 %, sand when dry, blue when fine, violet when damp; the
 LCD says "21.3°C angenehm" and "45% Feuchte gut". *ISS*: a compass, north at twelve, with the
 station on it wherever it is in the world, deep blue below the horizon and whiter the higher it is;
-the LCD says where it is flying over, how far away it is and when it can next be seen.
+the LCD says where it is flying over, how far away it is and when it can next be seen. *Ring aus*:
+the ring stays dark, and the LCD says what it says under the clock's hands.
 
 **Turn the knob** to move between modes. **Press it** to go into what a mode has underneath — the
 list of passes, the alarm time, the settings menu, the next face of the clock's ring — and **hold it** to go back. The **big button**
@@ -114,6 +115,17 @@ a few minutes with the WiFi on fetches new. The Moon, sunrise and sunset are wor
 and need no network ever. With the WiFi on, the clock sets itself from the internet every six hours, and
 *Einstellungen → Uhr stellen* asks for the time there and then, or sets it by hand.
 
+**A WiFi chip that stops answering.** With a weak signal the chip can stop answering for a while,
+mostly just after it has lost the link. Every call the box makes into it gets two seconds, all its
+commands together; one that runs out has the chip switched off and, two seconds later, on again
+from cold, and the network joined again — after a minute if it happens again straight away, then
+after five. Meanwhile the box carries on, and the WiFi shows as "kein Empfang". Before, such a chip
+held the box up until the watchdog restarted it — seven times in seven minutes once, in December
+2026. The chip took each of a join's dozen commands slowly enough to stay inside the driver's own
+time limits, so the driver never said a word. The limit on the whole call is in
+[`src/net/cyw43_box_config.h`](src/net/cyw43_box_config.h); `wifilimit 1` on the console makes
+every call run out, to watch it happen, and `wifilimit 0` puts it back.
+
 **Gas.** The gas sensor's heater is on all the time. Besides the Pups-o-Meter, the box watches its
 reading against a reference that rises only over hours, and sounds an alarm if the reading has stood
 at twice that for two minutes. It ignores the first ten minutes after switching on, while the sensor
@@ -133,13 +145,19 @@ is listed only if it can actually be *seen* — the station at least 10° up and
 sky is dark — and is rated one to five stars by brightness. The countdown runs to the next one;
 picking one from the list asks to be called for that pass in particular.
 
-Whatever mode the box is in, it interrupts itself for a pass: a chime ten minutes before, a
-countdown through the last minute, an alarm as the station appears, and the compass until it has
-gone. By default it does that for passes between 07:00 and 21:00 and for any pass that was picked
-by hand; *Einstellungen → ISS-Alarm* changes it. It also interrupts for the alarm clock. Stale air
-makes no sound at all: once the room's CO₂ passes 1000 ppm, the clock's ring, whatever face it
-shows, fills with red from six o'clock up both sides to twelve and drains again, over and over,
-until the air is back under 800.
+Whatever mode the box is in, it interrupts itself for a pass: a chime ten minutes before; as the
+last minute starts, a march, loud and long enough to fetch people from the next room, and over
+before the beeps of the last ten seconds; an alarm as the station appears, and the compass until it
+has gone. The march is the box's own dark one, unless `src/private_tunes.h` gives it another
+(`PRIVATE_ISS_MINUTE`). It plays at volume 2 or louder, as the alarm clock does. By default all
+this happens for passes between 07:00 and 21:00 and for any pass that was picked by hand;
+*Einstellungen → ISS-Alarm* changes it. It also interrupts for the alarm clock.
+
+Stale air makes no sound at all. Once the room's CO₂ passes 1000 ppm, the clock's ring fills with
+red from six o'clock up both sides to twelve and drains again, three times in fifteen seconds, then
+gives the face back; it comes again every quarter of an hour until the air is back under 800, and
+the LCD says "Bitte lüften!" in between. It never covers the ISS — not its face, and not any face
+while a pass is up — and a ring switched off (*Ring aus*) stays off.
 
 The orbit maths lives in [`src/astro/`](src/astro/) and has no Pico in it, so it also runs on the
 Mac: `./tests/astro_host/run.sh` checks it against three independent reference implementations
@@ -262,7 +280,10 @@ that internal diode for free. Reflashing a boxed unit happens over SWD with a De
 supplies no power of its own.
 
 Pixel brightness is clamped in software against a current budget — 56 pixels at full white would
-pull ~3.4 A.
+pull ~3.4 A. The ring is sent 1.4 times as bright as its pictures are drawn, before the gamma
+curve: about two and a half times the light the faces first had, which looked dim in a room.
+`ringlift 120` on the console tries another level until the next restart; the built-in one is
+`Ring::kDefaultLift`.
 
 ## Building
 
@@ -270,6 +291,7 @@ pull ~3.4 A.
 ./go.sh                # build
 ./go.sh flash          # build and load onto the board
 ./go.sh flash monitor  # ...and open the serial console
+./go.sh flash monitor probe pico_w   # the same through the Debug Probe, for a closed box
 ```
 
 The firmware is built for a Pico 2 W (RP2350) unless told otherwise. For a Pico W or WH (RP2040)
@@ -282,15 +304,31 @@ interface and `picotool` reboots the board itself.
 A watchdog is armed before anything else at start-up, so a start that stops — a sensor caught
 mid-sentence by a pulled plug — is tried again eight seconds later rather than leaving the box
 dark, and the next boot says on the console which stage the last one stopped at. See
-[`src/app/boot_guard.hpp`](src/app/boot_guard.hpp).
+[`src/app/boot_guard.hpp`](src/app/boot_guard.hpp). A second before the watchdog's time is up, a
+timer interrupt notes exactly where the processor is stuck: the instruction and the calls that led
+there. The next start prints them (`boot: it was stuck at ...`), and
+`arm-none-eabi-addr2line -f -e build-rp2040/iss_box.elf` turns them into source lines. `hang` on
+the console holds the main loop, to try it out.
 
-To load firmware the cable has to be in the **Pico's own micro-USB socket**. The USB-C jack on the
-case is power only — its data pins are not connected — so nothing plugged in there can flash the
-board or reach the console.
+To load firmware over USB the cable has to be in the **Pico's own micro-USB socket**. The USB-C
+jack on the case is power only — its data pins are not connected — so nothing plugged in there can
+flash the board or reach the console.
+
+Once the box is closed that socket is out of reach, and a **Raspberry Pi Debug Probe** on the
+Pico's three-pin debug header (SWCLK, GND, SWDIO) does both jobs over that one cable. With `probe`,
+`./go.sh` loads through SWD with OpenOCD (about nine seconds), and the console comes over the same
+wires as SEGGER RTT: the firmware writes it into a buffer in RAM as well as to USB, and OpenOCD
+reads it out ([`tools/probe_console.py`](tools/probe_console.py)). The probe's UART leads (TX/RX)
+are not needed. The box keeps its own power supply; the probe gives it none. Before loading,
+`go.sh` switches the running firmware's watchdog off: it keeps counting while the probe runs its
+flash-writing routine on the Pico, and once ran out during a load. It also refuses to start while
+another OpenOCD holds the probe, because two of them garble each other. Don't leave anything with
+the Pico halted: the watchdog and the clock both pause while the processor is held, so a box left
+that way stays frozen until it is restarted — it happened for eight hours in December 2026.
 
 ## The serial console
 
-`./go.sh monitor` opens it; `help` lists the commands. It is there for trying things without waiting
+`./go.sh monitor` opens it (`./go.sh monitor probe pico_w` through the Debug Probe); `help` lists the commands. It is there for trying things without waiting
 for them: `demo` starts a pretend ISS pass in forty seconds, `alarm now` sets the alarm off,
 `co2 1800` pretends the air is bad, `sound 13` plays one sound, `s` prints what the LCD, the digits
 and the ring are showing, and `r`, `l`, `ok`, `hold` and `b` work the knob and the button.

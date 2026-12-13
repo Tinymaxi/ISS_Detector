@@ -52,6 +52,17 @@ public:
     // fading in proportion to the fraction.
     void arc(float from, float length, const Rgb &c);
 
+    // Every colour is sent this many times brighter than drawn, before the
+    // gamma curve, and clipped at full. The faces were pitched at 1.0 and
+    // looked a little dim in the room, so it is more than that by default.
+    // Through the gamma curve 1.4 is about two and a half times the light.
+    static constexpr float kDefaultLift = 1.4f;
+    void  set_lift(float k) {
+        lift_ = k;
+        have_last_ = false;
+    }
+    float lift() const { return lift_; }
+
     // How bright the whole ring is sent, 255 full; see
     // NeoPixels::set_after_gamma. The app puts it back to full every frame,
     // so only a mode that asks for it is dimmed.
@@ -84,6 +95,7 @@ private:
     Rgb     buf_[kCount];            // indexed by physical pixel
     uint8_t last_[kCount][3] = {};
     bool    have_last_ = false;
+    float   lift_ = kDefaultLift;
 };
 
 }  // namespace app

@@ -58,7 +58,8 @@ void Ring::set_physical(int index, const Rgb &c) {
 bool Ring::show(bool force) {
     bool changed = force || !have_last_;
     for (int i = 0; i < kCount; i++) {
-        const uint8_t r = to_byte(buf_[i].r), g = to_byte(buf_[i].g), b = to_byte(buf_[i].b);
+        const uint8_t r = to_byte(buf_[i].r * lift_), g = to_byte(buf_[i].g * lift_),
+                      b = to_byte(buf_[i].b * lift_);
         if (r != last_[i][0] || g != last_[i][1] || b != last_[i][2]) changed = true;
         last_[i][0] = r;
         last_[i][1] = g;

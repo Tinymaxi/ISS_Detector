@@ -115,6 +115,7 @@ struct Air {
     float    temperature_c = 0.0f;
     float    humidity_pct = 0.0f;
     bool     stuffy = false;  // above the warning level, with hysteresis
+    uint32_t stuffy_since_ms = 0;  // when it last turned stale: the airing reminder keeps time from it
 
     // 0 fresh, 1 good, 2 air it soon, 3 air it now. The German guidance for
     // rooms people live and work in (Umweltbundesamt; ASR A3.6) calls under

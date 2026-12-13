@@ -559,6 +559,7 @@ void App::poll_air() {
         printf("air: fresh again, %u ppm\n", air_.co2_ppm);
     } else if (!air_.stuffy && stuffy_samples_ >= kStuffySamples) {
         air_.stuffy = true;
+        air_.stuffy_since_ms = now_ms_;
         printf("air: stuffy, %u ppm\n", air_.co2_ppm);
     }
 
@@ -1200,7 +1201,7 @@ void App::run_once() {
     }
 
     mark(LoopStep::kConsole);  // what main.cpp does next
-    watchdog_update();
+    BootGuard::feed();
 }
 
 void App::dump_display() {

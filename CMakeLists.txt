@@ -111,17 +111,30 @@ pico_generate_pio_header(iss_box ${CMAKE_CURRENT_LIST_DIR}/src/drivers/quadratur
 pico_set_program_name(iss_box "iss_box")
 pico_set_program_version(iss_box "1.0")
 
-# Console over USB CDC: the Pico 2 W's SWD is on a JST-SH connector and there
-# is no probe on the bench. `./go.sh monitor` opens it; type "help".
+# The console, two ways at once: over USB (`./go.sh monitor`), and over the
+# Debug Probe's SWD cable alone, as SEGGER RTT (`./go.sh monitor probe`), for
+# once the box is closed and its USB socket is out of reach. Type "help".
 pico_enable_stdio_uart(iss_box 0)
 pico_enable_stdio_usb(iss_box 1)
+pico_enable_stdio_rtt(iss_box 1)
 
 target_compile_definitions(iss_box PRIVATE
+    # RTT's buffers, in RAM on the box. The probe empties the outgoing one
+    # every few milliseconds; "status" prints more than its default 1 KB at
+    # once, and whatever does not fit is dropped. Typed lines come in through
+    # the other, 16 bytes by default — shorter than some commands.
+    BUFFER_SIZE_UP=8192
+    BUFFER_SIZE_DOWN=256
+
     # How long the WiFi chip gets to answer each command. The driver's one
     # second meant a chip that had stopped answering cost a second a command,
     # and a join is a dozen commands: past the watchdog's eight. Its answers
     # take a few milliseconds when it is well.
     CYW43_IOCTL_TIMEOUT_US=200000
+
+    # The driver's settings, with a time limit on each call into the chip as
+    # a whole: see the header.
+    CYW43_CONFIG_FILE="net/cyw43_box_config.h"
 
     # Settings are written to flash from core 0 with interrupts off. Core 1 is
     # never started, so there is nobody else to keep out of the way — but the

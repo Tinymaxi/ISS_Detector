@@ -9,6 +9,11 @@
 // a growing pause, and a link that drops is picked up again. A router that is
 // rebooted at three in the morning should not need anybody to press anything.
 //
+// Nor should a chip that stops answering. Every call into it has a time limit
+// (see cyw43_box_config.h); one that runs out has the chip switched off, and
+// on again a moment later from cold, and the network joined again. Before,
+// such a chip held the main loop until the watchdog restarted the whole box.
+//
 // The security type is not asked for, because nobody setting up a toy with a
 // knob should have to know whether their router speaks WPA2 or WPA3. The
 // attempts simply rotate through the modes the chip offers; the common one
@@ -99,7 +104,17 @@ public:
     // the previous run stopped, or nullptr if it was doing nothing.
     static const char *hung_in();
 
+    // The time one call into the chip may take before the chip counts as not
+    // answering, and is switched off and on again. Changeable from the
+    // console, to try that out; 0 goes back to the built-in limit.
+    static void     set_call_limit_ms(uint32_t ms);
+    static uint32_t call_limit_ms();
+    static uint32_t built_in_call_limit_ms();
+
 private:
+    bool power_up();
+    void chip_stalled();
+    void wake_after_stall();
     void start_attempt();
     void attempt_failed(Failure why);
     static int on_scan_result(void *env, const ::_cyw43_ev_scan_result_t *result);
@@ -119,7 +134,10 @@ private:
     int             bad_checks_ = 0;
 
     bool      scanning_ = false;
-    bool      radio_down_ = false;  // switched off with set_radio()
+    bool      radio_down_ = false;  // switched off with set_radio(), or after it stopped answering
+    bool      stalled_ = false;     // switched off because it stopped answering; back on at wake_at_
+    absolute_time_t wake_at_{};
+    uint32_t  stalls_ = 0;          // times in a row; the pause before it comes back grows
     ScanEntry scan_[kMaxScan];
     int       scan_count_ = 0;
 };

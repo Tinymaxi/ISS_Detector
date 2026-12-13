@@ -51,18 +51,60 @@ const char *const kChipCallName[kChipCallCount] = {
     "link status", "poll", "scan", "scan status", "signal",
 };
 
+// How long one call into the chip may take, all its commands together; see
+// cyw43_box_config.h. A call takes a few milliseconds when the chip is well.
+// Starting it loads its firmware, which takes about half a second.
+constexpr uint32_t kChipCallMs = 2000;
+constexpr uint32_t kChipStartMs = 5000;
+
+// The time limit of the call running now, and whether one has run out since
+// poll() last looked.
+bool            g_chip_timed = false;
+absolute_time_t g_chip_deadline{};
+bool            g_chip_ran_out = false;
+uint32_t        g_chip_limit_ms = 0;  // set from the console, to try this out; 0 for the above
+
+// After the chip has stopped answering, the pause before it is switched on
+// again: short the first time, longer if it keeps happening.
+uint32_t stall_pause_ms(uint32_t stalls) {
+    if (stalls <= 1) return 2000;
+    if (stalls <= 3) return 60000;
+    return 300000;
+}
+
 template <typename F>
 auto in_chip(ChipCall call, F f) {
     struct Mark {
-        explicit Mark(ChipCall c) { g_in_chip = kInChipMagic | c; }
-        ~Mark() { g_in_chip = kInChipMagic | kNothing; }
+        explicit Mark(ChipCall c) {
+            g_in_chip = kInChipMagic | c;
+            const uint32_t ms = g_chip_limit_ms != 0              ? g_chip_limit_ms
+                                : (c == kStart || c == kStation) ? kChipStartMs
+                                                                 : kChipCallMs;
+            g_chip_deadline = make_timeout_time_ms(ms);
+            g_chip_timed = true;
+        }
+        ~Mark() {
+            g_chip_timed = false;
+            g_in_chip = kInChipMagic | kNothing;
+        }
     } mark(call);
     return f();
 }
 
 }  // namespace
 
+// The driver asks this each time round its waits for the chip.
+extern "C" bool iss_box_chip_time_is_up(void) {
+    if (!g_chip_timed || !time_reached(g_chip_deadline)) return false;
+    g_chip_ran_out = true;
+    return true;
+}
+
 const char *Wifi::hung_in() { return g_hung_in; }
+
+void     Wifi::set_call_limit_ms(uint32_t ms) { g_chip_limit_ms = ms; }
+uint32_t Wifi::call_limit_ms() { return g_chip_limit_ms; }
+uint32_t Wifi::built_in_call_limit_ms() { return kChipCallMs; }
 
 // The chip's power saving lets it doze between beacons. With a weak signal
 // and joins that fail, a join started while it dozes could wait for it for
@@ -101,7 +143,7 @@ bool Wifi::begin() {
 // joining had the chip stop answering for seconds at a time (seen on the box
 // in December 2026).
 void Wifi::connect(const char *ssid, const char *password) {
-    if (state_ == State::kOff || radio_down_) return;
+    if (state_ == State::kOff || (radio_down_ && !stalled_)) return;
 
     strncpy(ssid_, ssid ? ssid : "", sizeof(ssid_) - 1);
     ssid_[sizeof(ssid_) - 1] = '\0';
@@ -116,12 +158,16 @@ void Wifi::connect(const char *ssid, const char *password) {
         state_ = State::kIdle;
         return;
     }
+    if (stalled_) {
+        state_ = State::kWaiting;  // joined once the chip is back on
+        return;
+    }
     start_attempt();
 }
 
 void Wifi::disconnect() {
-    if (state_ == State::kOff || radio_down_) return;
-    in_chip(kLeave, [] { return cyw43_wifi_leave(&cyw43_state, CYW43_ITF_STA); });
+    if (state_ == State::kOff) return;
+    if (!radio_down_) in_chip(kLeave, [] { return cyw43_wifi_leave(&cyw43_state, CYW43_ITF_STA); });
     ssid_[0] = '\0';
     password_[0] = '\0';
     state_ = State::kIdle;
@@ -135,26 +181,73 @@ void Wifi::disconnect() {
 // the main loop up past the watchdog (seen on the box in December 2026).
 void Wifi::set_radio(bool on) {
     if (state_ == State::kOff) return;  // no working radio to switch
-    if (!on && !radio_down_) {
-        // No leaving the network first: powering the chip down drops the
-        // link anyway, and a chip in a bad way makes even that one command
-        // wait out its timeout.
+    if (!on) {
         ssid_[0] = '\0';
         password_[0] = '\0';
         state_ = State::kIdle;
         scanning_ = false;
-        in_chip(kPowerDown, [] { cyw43_arch_deinit(); });
-        radio_down_ = true;
-    } else if (on && radio_down_) {
-        if (in_chip(kStart, [] { return cyw43_arch_init_with_country(CYW43_COUNTRY_SWITZERLAND); }) != 0) {
-            printf("wifi: the chip did not start again\n");
-            return;  // still down; the next try may do better
+        stalled_ = false;  // off stays off, also for a chip waiting to come back on
+        if (!radio_down_) {
+            // No leaving the network first: powering the chip down drops the
+            // link anyway, and a chip in a bad way makes even that one command
+            // wait out its timeout.
+            in_chip(kPowerDown, [] { cyw43_arch_deinit(); });
+            radio_down_ = true;
         }
-        in_chip(kStation, [] { cyw43_arch_enable_sta_mode(); });
-        no_power_saving();
-        radio_down_ = false;
+    } else if (radio_down_) {
+        stalled_ = false;  // wanted now, whatever pause it was waiting out
+        if (!power_up()) return;  // still down; the next try may do better
         state_ = State::kIdle;
     }
+}
+
+bool Wifi::power_up() {
+    if (in_chip(kStart, [] { return cyw43_arch_init_with_country(CYW43_COUNTRY_SWITZERLAND); }) != 0) {
+        printf("wifi: the chip did not start again\n");
+        return false;
+    }
+    in_chip(kStation, [] { cyw43_arch_enable_sta_mode(); });
+    no_power_saving();
+    radio_down_ = false;
+    return true;
+}
+
+// A call into the chip ran out of time: the chip has stopped answering, or
+// answers too slowly to be of any use. Switched off and on again it starts
+// from cold, with its firmware loaded afresh, which is what brings it back.
+// Meanwhile the box carries on without it — the screens say "kein Empfang" —
+// and the network it was on is joined again once it is back.
+void Wifi::chip_stalled() {
+    g_chip_ran_out = false;
+    if (radio_down_) return;  // switched off already
+    stalls_++;
+    const uint32_t pause_ms = stall_pause_ms(stalls_);
+    printf("wifi: the chip stopped answering; switched off, on again in %lu s\n",
+           static_cast<unsigned long>(pause_ms / 1000));
+    in_chip(kPowerDown, [] { cyw43_arch_deinit(); });
+    radio_down_ = true;
+    stalled_ = true;
+    wake_at_ = make_timeout_time_ms(pause_ms);
+    scanning_ = false;
+    if (ssid_[0] != '\0') {
+        failure_ = Failure::kOther;
+        state_ = State::kWaiting;
+    } else {
+        state_ = State::kIdle;
+    }
+}
+
+void Wifi::wake_after_stall() {
+    stalled_ = false;
+    if (!power_up()) {
+        stalls_++;
+        stalled_ = true;
+        wake_at_ = make_timeout_time_ms(stall_pause_ms(stalls_));
+        return;
+    }
+    if (g_chip_ran_out) return;  // already not answering again: the next poll() switches it off
+    printf("wifi: the chip is on again\n");
+    if (state_ == State::kWaiting) retry_at_ = get_absolute_time();  // and joins straight away
 }
 
 void Wifi::start_attempt() {
@@ -180,7 +273,10 @@ void Wifi::attempt_failed(Failure why) {
 }
 
 void Wifi::poll() {
-    if (state_ == State::kOff || radio_down_) return;  // nothing to talk to
+    if (state_ == State::kOff) return;  // nothing to talk to
+    if (g_chip_ran_out) chip_stalled();
+    if (stalled_ && time_reached(wake_at_)) wake_after_stall();
+    if (radio_down_) return;
 
     in_chip(kPoll, [] { cyw43_arch_poll(); });
 
@@ -209,6 +305,7 @@ void Wifi::poll() {
                 state_ = State::kUp;
                 failure_ = Failure::kNone;
                 bad_checks_ = 0;
+                stalls_ = 0;
                 next_check_ = make_timeout_time_ms(kLinkWatchIntervalMs);
             } else if (link == CYW43_LINK_BADAUTH) {
                 attempt_failed(Failure::kBadPassword);

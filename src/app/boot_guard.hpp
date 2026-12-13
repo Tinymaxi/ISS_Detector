@@ -68,9 +68,14 @@ public:
     // stdio_init_all().
     static void begin();
 
-    // Switches the watchdog on. From here every pass of the main loop, and
-    // every step(), must come round within the timeout.
+    // Switches the watchdog on, and with it an early warning that notes where
+    // the box is stuck a second before the watchdog restarts it. From here
+    // every pass of the main loop, and every step(), must come round within
+    // the timeout.
     static void arm();
+
+    // Says the box is still going round: once each pass of the main loop.
+    static void feed();
 
     // Marks that start-up has reached this stage.
     static void step(BootStep s);

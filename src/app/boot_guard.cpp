@@ -2,7 +2,9 @@
 
 #include <cstdio>
 
+#include "hardware/irq.h"
 #include "hardware/structs/watchdog.h"
+#include "hardware/timer.h"
 #include "hardware/watchdog.h"
 #include "pico/stdlib.h"
 
@@ -34,6 +36,27 @@ constexpr uint32_t kDarkMagic = 0xDA4C0000;
 // erasing a flash sector to save the settings.
 constexpr uint32_t kWatchdogMs = 8000;
 
+// The early warning: a timer alarm a second before the watchdog's time is up,
+// put back every time the watchdog is fed. If it goes off, the main loop is
+// stuck, and its interrupt notes where: the instruction the processor was on
+// and the code addresses on its stack — the calls that led there — in RAM a
+// watchdog restart leaves alone. The next start says so. "In the WiFi chip"
+// says which part of the loop; this says which line of which function.
+constexpr uint32_t kEarlyWarningMs = kWatchdogMs - 1000;
+constexpr uint32_t kStuckMagic = 0x57C40000u;
+constexpr int      kStuckWords = 32;
+
+struct StuckAt {
+    uint32_t magic;
+    uint32_t pc;
+    uint32_t lr;
+    uint32_t stack[kStuckWords];  // the interrupted code's stack, above what the interrupt saved
+};
+StuckAt __uninitialized_ram(g_stuck);
+StuckAt g_stuck_last{};  // the previous run's, for report()
+bool    g_stuck_known = false;
+int     g_early_alarm = -1;
+
 bool     g_watchdog_ended_last_run = false;
 BootStep g_died_at = BootStep::kNone;
 LoopStep g_died_in = LoopStep::kNone;
@@ -42,6 +65,33 @@ bool     g_restart_asked_for = false;
 bool     g_was_dark = false;
 
 }  // namespace
+
+extern "C" {
+extern uint32_t __StackTop;  // the top of the main stack, from the linker script
+
+// Called by the interrupt below with what the processor saved on entering
+// it: r0-r3, r12, lr, pc and xpsr, then the interrupted code's own stack.
+__attribute__((used)) void iss_box_note_stuck(const uint32_t *saved) {
+    timer_hw->intr = 1u << static_cast<uint>(g_early_alarm);
+    g_stuck.pc = saved[6];
+    g_stuck.lr = saved[5];
+    const uint32_t *above = saved + 8;
+    for (int i = 0; i < kStuckWords; i++) {
+        g_stuck.stack[i] = above + i < &__StackTop ? above[i] : 0;
+    }
+    g_stuck.magic = kStuckMagic;
+}
+
+// Naked, so that the stack pointer still points at what the processor saved
+// when it is read: nothing of this function's own is on top of it yet.
+__attribute__((naked)) void iss_box_early_warning(void) {
+    __asm volatile(
+        "mrs  r0, msp\n"
+        "push {r4, lr}\n"
+        "bl   iss_box_note_stuck\n"
+        "pop  {r4, pc}\n");
+}
+}
 
 const char *BootGuard::name(BootStep s) {
     switch (s) {
@@ -97,6 +147,10 @@ void BootGuard::begin() {
                     ? static_cast<LoopStep>(l & 0xFF)
                     : LoopStep::kNone;
 
+    g_stuck_known = g_watchdog_ended_last_run && g_stuck.magic == kStuckMagic;
+    if (g_stuck_known) g_stuck_last = g_stuck;
+    g_stuck.magic = 0;
+
     const uint32_t d = watchdog_hw->scratch[kDarkReg];
     g_was_dark = g_watchdog_ended_last_run && d == (kDarkMagic | 1u);
 
@@ -126,13 +180,30 @@ bool BootGuard::was_dark() { return g_was_dark; }
 
 void BootGuard::report() {
     const unsigned long n = g_start_number;
-    if (g_watchdog_ended_last_run && g_died_at == BootStep::kRunning) {
-        printf("boot: the watchdog restarted the box; the previous run stopped in the main loop, "
-               "in \"%s\"\n",
-               name(g_died_in));
-    } else if (g_watchdog_ended_last_run) {
-        printf("boot: the watchdog restarted the box; the previous run stopped at \"%s\"\n",
-               name(g_died_at));
+    if (g_watchdog_ended_last_run) {
+        if (g_died_at == BootStep::kRunning) {
+            printf("boot: the watchdog restarted the box; the previous run stopped in the main loop, "
+                   "in \"%s\"\n",
+                   name(g_died_in));
+        } else {
+            printf("boot: the watchdog restarted the box; the previous run stopped at \"%s\"\n",
+                   name(g_died_at));
+        }
+        if (g_stuck_known) {
+            // Of the stack, only what can be code addresses: odd (the
+            // processor's Thumb mark) and in flash.
+            printf("boot: it was stuck at %08lx (lr %08lx); code addresses on its stack:",
+                   static_cast<unsigned long>(g_stuck_last.pc), static_cast<unsigned long>(g_stuck_last.lr));
+            int shown = 0;
+            for (int i = 0; i < kStuckWords && shown < 10; i++) {
+                const uint32_t w = g_stuck_last.stack[i];
+                if ((w & 1u) != 0 && w >= 0x10000000u && w < 0x10200000u) {
+                    printf(" %08lx", static_cast<unsigned long>(w));
+                    shown++;
+                }
+            }
+            printf("\nboot: (arm-none-eabi-addr2line -f -e build-rp2040/iss_box.elf turns them into lines)\n");
+        }
     } else if (g_restart_asked_for) {
         // Checked before the count, and the count left out: loading new
         // firmware goes through the boot ROM, which uses the scratch
@@ -145,7 +216,27 @@ void BootGuard::report() {
     }
 }
 
-void BootGuard::arm() { watchdog_enable(kWatchdogMs, true); }
+void BootGuard::arm() {
+    watchdog_enable(kWatchdogMs, true);
+    g_early_alarm = hardware_alarm_claim_unused(false);
+    if (g_early_alarm >= 0) {
+        const uint irq = timer_hardware_alarm_get_irq_num(timer_hw, static_cast<uint>(g_early_alarm));
+        irq_set_exclusive_handler(irq, iss_box_early_warning);
+        // Above everything else, so a hang inside another interrupt is caught too.
+        irq_set_priority(irq, PICO_HIGHEST_IRQ_PRIORITY);
+        hw_set_bits(&timer_hw->inte, 1u << static_cast<uint>(g_early_alarm));
+        irq_set_enabled(irq, true);
+    }
+    feed();
+}
+
+void BootGuard::feed() {
+    watchdog_update();
+    if (g_early_alarm < 0) return;
+    g_stuck.magic = 0;
+    // Writing the alarm's time sets it again, from now.
+    timer_hw->alarm[g_early_alarm] = timer_hw->timerawl + kEarlyWarningMs * 1000u;
+}
 
 void BootGuard::loop_step(LoopStep s) {
     watchdog_hw->scratch[kLoopReg] = kLoopMagic | static_cast<uint32_t>(s);
@@ -153,7 +244,7 @@ void BootGuard::loop_step(LoopStep s) {
 
 void BootGuard::step(BootStep s) {
     watchdog_hw->scratch[kStepReg] = kMagic | static_cast<uint32_t>(s);
-    watchdog_update();
+    feed();
 }
 
 }  // namespace app
