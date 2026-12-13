@@ -243,6 +243,10 @@ public:
     void        draw(uint32_t now_ms) override;
     void        cancel() override;
 
+    // The records are being cleared: the stars of a round under way count
+    // as added already, so none of them come back when it ends.
+    void forget_stars() { stars_banked_ = stars_; }
+
 private:
     enum class State { kIdle, kChoose, kAsk, kRight, kReveal, kDone };
 

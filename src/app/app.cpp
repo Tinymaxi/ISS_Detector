@@ -515,6 +515,15 @@ void App::start_setup_wizard() {
     static_cast<SetupMode &>(mode(ModeId::kSetup)).start_wizard();
 }
 
+void App::clear_records() {
+    Settings &cfg = settings.get();
+    cfg.game_best = 0;
+    cfg.pups_best = 0;
+    cfg.math_stars = 0;
+    static_cast<MathMode &>(mode(ModeId::kMath)).forget_stars();
+    settings.save();
+}
+
 // --- air -----------------------------------------------------------------------
 
 void App::poll_air() {

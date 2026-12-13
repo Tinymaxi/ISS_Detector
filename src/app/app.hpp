@@ -280,6 +280,11 @@ public:
     // Starts the first-run walk through WiFi and location.
     void start_setup_wizard();
 
+    // The game's and the Pups-o-Meter's best and RECHNEN's stars back to
+    // nothing, for a fresh start once the grown-ups have had their go. The
+    // level RECHNEN is set to stays: that is a choice, not a score.
+    void clear_records();
+
     // Sets something ringing — the alarm clock, the timer or the gas alarm —
     // as if its moment had come. The console uses it for testing.
     void    ring_now(Ringing what);

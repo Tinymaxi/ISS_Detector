@@ -55,6 +55,7 @@ void print_help() {
         "  co2 <ppm>             pretend the CO2 sensor reads this (0 = real sensor)\n"
         "  stale <days>          pretend the ISS data is this old (0 = its real age)\n"
         "  stars <n>             set the stars RECHNEN has collected, e.g. 0 after testing\n"
+        "  records clear         the game's and the pups' best and RECHNEN's stars back to 0\n"
         "  gas <x> | now         pretend the gas reads x times its reference (0 = real); now = alarm\n"
         "  sound <n> / sounds    play sound n / list them\n"
         "  vol <0-3>             volume\n"
@@ -607,6 +608,10 @@ void Console::execute(char *line) {
         cfg.math_stars = static_cast<uint16_t>(n < 0 ? 0 : n > 0xFFFF ? 0xFFFF : n);
         app_.settings.save();
         printf("RECHNEN has %u stars\n", static_cast<unsigned>(cfg.math_stars));
+    } else if (!strcmp(cmd, "records") && a1 && !strcmp(a1, "clear")) {
+        app_.clear_records();
+        printf("records cleared: game 0, pups 0, RECHNEN 0 stars (level %u stays)\n",
+               static_cast<unsigned>(cfg.math_level));
     } else if (!strcmp(cmd, "sounds")) {
         for (int i = 0; i < static_cast<int>(Sound::kCount); i++) {
             printf("  %2d  %s\n", i, Sounds::name(static_cast<Sound>(i)));

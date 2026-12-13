@@ -299,7 +299,8 @@ and the ring are showing, and `r`, `l`, `ok`, `hold` and `b` work the knob and t
 lists the ringtones and `tone 2` plays one, and `gas 3` pretends the gas sensor reads three times
 its reference (two minutes of that sets off the alarm; `gas now` does it at once, `gas 0` stops).
 `status` says what the box knows — the time and where it came from, WiFi, how old the ISS data is.
-`mode rechnen` jumps straight to a mode, and `stars 0` clears the stars RECHNEN has collected, for
+`mode rechnen` jumps straight to a mode, and `stars 0` clears the stars RECHNEN has collected (`records clear` also the game's and the
+Pups-o-Meter's best), for
 after trying it out.
 
 ## Configuration
